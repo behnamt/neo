@@ -1471,6 +1471,7 @@ setInterval(() => { if (book) flushAllSaves('tick'); }, 20000);
 async function backToShelf() {
   if (reading) stopReadAloud(false);
   flushAllSaves();
+  aiBookClosed(book && book.id); // AI TAB: its sidecar written, its requests called off
   tabPlaces = {};
   book = null;
   showWindowTitle();

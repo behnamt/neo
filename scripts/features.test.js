@@ -176,7 +176,8 @@ function room(library, { metas = {}, key = false, pocket = false } = {}) {
 }
 const shelf = (ids, extra = {}) => ({ id: 's1', name: 'Works in Progress', bookIds: ids, ...extra });
 
-const allOn = (lib) => Object.values(lib.features).every(Boolean);
+// the AI tools came after Show More Features, so no library from before gets them on
+const allOn = (lib) => Object.entries(lib.features).every(([k, v]) => k === 'ai' ? v === false : v);
 const allOff = (lib) => Object.values(lib.features).every((v) => !v);
 
 describe('a library from before 2.0', () => {
@@ -191,8 +192,9 @@ describe('a library from before 2.0', () => {
   test('Show More Features on: every feature on, settings kept, vim only if chosen', async () => {
     const ctx = room({ firstRunDone: true, moreFeatures: true, nbspMarks: true, uiZoom: 1.3, shelves: [] });
     await ctx.setupFeatures();
-    const { vim, ...rest } = ctx.library.features;
+    const { vim, ai, ...rest } = ctx.library.features;
     assert.equal(vim, false);
+    assert.equal(ai, false, 'the AI tools wait to be turned on');
     assert.ok(Object.values(rest).every(Boolean));
     assert.equal(ctx.library.nbspMarks, true);
     assert.equal(ctx.library.uiZoom, 1.3);
@@ -224,7 +226,7 @@ describe('a library from before 2.0', () => {
     test(`a library from before Show More Features, with ${what}, gets every feature`, async () => {
       const ctx = room({ firstRunDone: true, shelves: [shelf(['b1', 'b2'])], ...lib }, opts || {});
       await ctx.setupFeatures();
-      assert.ok(Object.entries(ctx.library.features).every(([k, v]) => k === 'vim' || v));
+      assert.ok(Object.entries(ctx.library.features).every(([k, v]) => k === 'vim' || (k === 'ai' ? v === false : v)));
     });
   }
 

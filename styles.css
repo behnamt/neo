@@ -2474,3 +2474,28 @@ html:lang(ko) :is(#aux-paper h2, .pen-slot, .shelf-label, .shelf-bound-mark, .pt
 .options-modal .opt-ai .opt-ai-status { font-size: 12.5px; color: var(--muted); text-align: right; }
 .options-modal .opt-ai .opt-ai-status.bad { color: var(--accent); }
 body.light .options-modal .opt-ai input { border-color: #cfc9bd; }
+
+/* AI TAB (app/ai-tab.js): on the same paper as Notes, Outline and Darlings */
+.tab.ai-tab { margin-left: 18px; }
+#ai-pane { font-family: var(--body-font); font-size: 15px; line-height: 1.5; }
+#ai-pane .ai-sections { display: flex; justify-content: center; gap: 4px; margin: -18px 0 18px; }
+#ai-pane .ai-section-tab { background: none; border: 0; border-radius: 6px; padding: 5px 16px; font: inherit; font-family: inherit; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+#ai-pane .ai-section-tab:hover { color: inherit; }
+#ai-pane .ai-section-tab.active { color: var(--accent); background: color-mix(in srgb, currentColor 6%, transparent); }
+#ai-pane .ai-status { min-height: 1.4em; margin: 0 0 14px; font-size: 13px; color: var(--muted); text-align: center; }
+#ai-pane .ai-status.bad { color: var(--red); }
+#ai-pane .ai-empty, #ai-pane .ai-note { font-size: 13.5px; color: var(--muted); margin: 0 0 18px; }
+#ai-pane .ai-row { display: flex; gap: 24px; }
+#ai-pane .ai-row .ai-field { flex: 1; }
+#ai-pane .ai-field { display: block; margin-bottom: 22px; }
+#ai-pane .ai-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+#ai-pane input[type="text"], #ai-pane select, #ai-pane textarea {
+  width: 100%; box-sizing: border-box; background: transparent; color: inherit; font: inherit; font-size: 15px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; padding: 7px 10px; outline: none;
+}
+#ai-pane textarea { resize: vertical; line-height: 1.55; }
+#ai-pane select option { color: var(--ink); background: var(--paper); }
+#ai-pane :is(input, select, textarea):focus { border-color: var(--accent); }
+#ai-pane .ai-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--accent); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+#ai-pane .ai-field:hover .ai-link, #ai-pane .ai-link:focus-visible { opacity: 1; }
+#ai-pane .ai-link:disabled { cursor: default; opacity: 0.4; }

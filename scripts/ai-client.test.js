@@ -140,7 +140,7 @@ describe('a few at a time', () => {
     let now = 0;
     let most = 0;
     const order = [];
-    const job = (name, ms) => async () => { now++; most = Math.max(most, now); order.push(name); await new Promise((r) => setTimeout(r, ms)); now--; return name; };
+    const job = (name, ms) => async () => { now++; most = Math.max(most, now); order.push(name); await new Promise((resolve) => setTimeout(resolve, ms)); now--; return name; };
     const all = [
       q.run(job('a', 30)), q.run(job('b', 30)),
       q.run(job('low', 5), { priority: 0 }), q.run(job('high', 5), { priority: 5 })
@@ -154,7 +154,7 @@ describe('a few at a time', () => {
     const q = NeoAI.createQueue(1);
     const ctl = new AbortController();
     let ran = false;
-    const first = q.run(() => new Promise((r) => setTimeout(r, 20)));
+    const first = q.run(() => new Promise((resolve) => setTimeout(resolve, 20)));
     const second = q.run(() => { ran = true; }, { signal: ctl.signal });
     ctl.abort();
     await first;

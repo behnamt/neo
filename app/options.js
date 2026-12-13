@@ -22,6 +22,8 @@ async function setupFeatures() {
   for (const f of FEATURES) features[f.key] = more;
   // vim keys were their own tick, on only for writers who chose them
   features.vim = more && !!library.vimKeys;
+  // the AI tools came after Show More Features: a writer turns them on
+  features.ai = false;
   library.features = features;
   if (!more) {
     // what simple NEO showed: Markdown typing off, no marks, the standard
@@ -70,6 +72,7 @@ async function setFeature(key, on) {
   await writeLibrary(library);
   reportFeatures();
   applyLook();
+  if (key === 'ai') aiFeatureChanged();
   if (book && !$('#editor-view').hidden) {
     if (currentTab === 'manuscript') queueSideCards();
     else switchTab(currentTab); // the Outline's view, the Notes pages, the right-hand pane
@@ -144,6 +147,7 @@ async function openOptions() {
     await writeLibrary(library);
     reportFeatures();
     applyLook();
+    aiFeatureChanged();
     paintAll();
     if (book && !$('#editor-view').hidden && currentTab !== 'manuscript') switchTab(currentTab);
   };

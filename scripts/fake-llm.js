@@ -19,7 +19,7 @@ function startFakeLlm({ models = [{ id: 'tiny', context_length: 8192 }, { id: 'b
       requests.push(entry);
       inFlight++;
       maxInFlight = Math.max(maxInFlight, inFlight);
-      if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+      if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
       inFlight--;
       const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (status !== 200) return send(status, { error: { message: 'nope' } });
@@ -40,7 +40,7 @@ function startFakeLlm({ models = [{ id: 'tiny', context_length: 8192 }, { id: 'b
         url: `http://127.0.0.1:${port}`,
         requests,
         get maxInFlight() { return maxInFlight; },
-        close: () => new Promise((r) => server.close(r))
+        close: () => new Promise((resolve) => server.close(resolve))
       });
     });
   });

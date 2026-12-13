@@ -1,6 +1,6 @@
 # Plan: AI in Neo
 
-Status: approved 2026-12-13 ("Let's implement"). All decisions settled (see §5). Building phase by phase on branch `ai`.
+Status: approved 2026-12-13 ("Let's implement"). All decisions settled (see §5). Built phase by phase on branch `ai`: all seven phases done (2026-12-13), not yet tried on a real phone.
 
 This plan turns ideas [001](001-ai-in-manuscript-tabs.md)–[007](007-creative-tab.md) and the [general rules](README.md#general-rules) into a build order, grounded in how Neo is actually built (see `AGENTS.md`).
 

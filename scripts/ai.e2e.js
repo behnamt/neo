@@ -531,6 +531,23 @@ test('Options sets how often new pages are read, in the library', async () => {
   await closeOpts();
 });
 
+test('the AI tab reads well on every page theme, and the keyboard reaches its controls', async () => {
+  await clickTab('ai');
+  await section('characters');
+  for (const theme of ['paper', 'light', 'night']) {
+    wc.send('menu', { type: 'pageTheme', value: theme });
+    await tick(400);
+    const c = await js(`(() => { const a = getComputedStyle(document.querySelector('#ai-pane .ai-name')); const b = getComputedStyle(document.querySelector('#aux-paper')); return [a.color, b.backgroundColor]; })()`);
+    assert.notEqual(c[0], c[1], theme + ': the names stand out from the paper');
+    await shot('ai-theme-' + theme);
+  }
+  await section('creative');
+  await js(`document.querySelector('#ai-pane .ai-card [data-act="dismiss"]').focus()`);
+  await tick(300);
+  assert.equal(await js(`getComputedStyle(document.activeElement).opacity`), '1', 'a focused control shows');
+  await section('core');
+});
+
 test('turning the feature off takes the tab away', async () => {
   await js(`setFeature('ai', false)`);
   await tick(300);

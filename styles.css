@@ -2477,18 +2477,18 @@ body.light .options-modal .opt-ai input { border-color: #cfc9bd; }
 
 /* AI TAB (app/ai-tab.js): on the same paper as Notes, Outline and Darlings */
 .tab.ai-tab { margin-left: 18px; }
-#ai-pane { font-family: var(--body-font); font-size: 15px; line-height: 1.5; }
+#ai-pane { --ai-muted: color-mix(in srgb, currentColor 62%, transparent); font-family: var(--body-font); font-size: 15px; line-height: 1.5; }
 #ai-pane .ai-sections { display: flex; justify-content: center; gap: 4px; margin: -18px 0 18px; }
-#ai-pane .ai-section-tab { background: none; border: 0; border-radius: 6px; padding: 5px 16px; font: inherit; font-family: inherit; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+#ai-pane .ai-section-tab { background: none; border: 0; border-radius: 6px; padding: 5px 16px; font: inherit; font-family: inherit; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--ai-muted); cursor: pointer; }
 #ai-pane .ai-section-tab:hover { color: inherit; }
 #ai-pane .ai-section-tab.active { color: var(--accent); background: color-mix(in srgb, currentColor 6%, transparent); }
-#ai-pane .ai-status { min-height: 1.4em; margin: 0 0 14px; font-size: 13px; color: var(--muted); text-align: center; }
+#ai-pane .ai-status { min-height: 1.4em; margin: 0 0 14px; font-size: 13px; color: var(--ai-muted); text-align: center; }
 #ai-pane .ai-status.bad { color: var(--red); }
-#ai-pane .ai-empty, #ai-pane .ai-note { font-size: 13.5px; color: var(--muted); margin: 0 0 18px; }
+#ai-pane .ai-empty, #ai-pane .ai-note { font-size: 13.5px; color: var(--ai-muted); margin: 0 0 18px; }
 #ai-pane .ai-row { display: flex; gap: 24px; }
 #ai-pane .ai-row .ai-field { flex: 1; }
 #ai-pane .ai-field { display: block; margin-bottom: 22px; }
-#ai-pane .ai-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+#ai-pane .ai-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ai-muted); margin-bottom: 6px; }
 #ai-pane input[type="text"], #ai-pane select, #ai-pane textarea {
   width: 100%; box-sizing: border-box; background: transparent; color: inherit; font: inherit; font-size: 15px;
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; padding: 7px 10px; outline: none;
@@ -2501,18 +2501,18 @@ body.light .options-modal .opt-ai input { border-color: #cfc9bd; }
 #ai-pane .ai-link:disabled { cursor: default; opacity: 0.4; }
 #ai-pane .ai-link.shown { opacity: 1; }
 #ai-pane .ai-entity-top { display: flex; align-items: baseline; gap: 16px; margin-bottom: 22px; }
-#ai-pane .ai-when { font-size: 12.5px; color: var(--muted); }
+#ai-pane .ai-when { font-size: 12.5px; color: var(--ai-muted); }
 #ai-pane .ai-split { display: grid; grid-template-columns: minmax(150px, 34%) 1fr; gap: 28px; align-items: start; }
 #ai-pane .ai-list { list-style: none; margin: 0; padding: 0; border-right: 1px solid color-mix(in srgb, currentColor 10%, transparent); max-height: 70vh; overflow-y: auto; }
 #ai-pane .ai-list li { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px 0 0 6px; cursor: pointer; outline: none; }
 #ai-pane .ai-list li:hover, #ai-pane .ai-list li:focus-visible { background: color-mix(in srgb, currentColor 5%, transparent); }
 #ai-pane .ai-list li.picked { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-#ai-pane .ai-list li.gone .ai-name { color: var(--muted); font-style: italic; }
+#ai-pane .ai-list li.gone .ai-name { color: var(--ai-muted); font-style: italic; }
 #ai-pane .ai-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ai-pane .ai-conflict { font-size: 12px; }
 #ai-pane .ai-sugg-dot { color: var(--accent); }
-#ai-pane .ai-arrow { color: var(--muted); }
-#ai-pane .ai-meta { font-size: 13px; color: var(--muted); margin: -8px 0 18px; }
+#ai-pane .ai-arrow { color: var(--ai-muted); }
+#ai-pane .ai-meta { font-size: 13px; color: var(--ai-muted); margin: -8px 0 18px; }
 #ai-pane .ai-suggestion { border-left: 3px solid var(--accent); padding: 8px 12px; margin: -8px 0 22px; font-size: 14px; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 6px 6px 0; }
 #ai-pane .ai-suggestion p { margin: 6px 0; }
 #ai-pane .ai-entity-actions { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
@@ -2528,3 +2528,5 @@ body.light .options-modal .opt-ai input { border-color: #cfc9bd; }
 #ai-pane .ai-card p { margin: 0 0 4px; }
 #ai-pane .ai-card-acts { display: flex; gap: 14px; justify-content: flex-end; }
 #ai-pane .ai-card:hover .ai-link, #ai-pane .ai-card:focus-within .ai-link { opacity: 1; }
+/* the Paper page: the room's gold is too pale for words on white */
+body:not(.night):not(.light) #ai-pane { --accent: #8a6a2e; }

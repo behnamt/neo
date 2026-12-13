@@ -43,6 +43,16 @@ contextBridge.exposeInMainWorld('neo', {
   paintCover: (bookId, text, options) => ipcRenderer.invoke('cover:paint', bookId, text, options),
   setSecret: (name, value) => ipcRenderer.invoke('secret:set', name, value),
   hasSecret: (name) => ipcRenderer.invoke('secret:has', name),
+  // the writer's own language model (AI in main.js, ai-client.js)
+  ai: {
+    settings: () => ipcRenderer.invoke('ai:settings'),
+    setSettings: (patch) => ipcRenderer.invoke('ai:settings:set', patch),
+    setKey: (value) => ipcRenderer.invoke('secret:set', 'ai', value),
+    check: (url) => ipcRenderer.invoke('ai:check', url),
+    models: () => ipcRenderer.invoke('ai:models'),
+    complete: (req) => ipcRenderer.invoke('ai:complete', req),
+    cancel: (tag) => ipcRenderer.invoke('ai:cancel', tag)
+  },
   importFiles: (paths) => ipcRenderer.invoke('import:files', paths),
   pathForFile: (file) => webUtils.getPathForFile(file),
   fullscreenEscape: () => ipcRenderer.invoke('fullscreen:escape'),

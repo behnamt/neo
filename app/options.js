@@ -217,7 +217,7 @@ function aiOptionsHtml(s) {
   return `
         <section class="opt-ai">
           <h3>${t('AI')}</h3>
-          <p class="opt-note">${t('These belong to this computer. The key is kept encrypted here, never in your library.')}</p>
+          <p class="opt-note">${IS_POCKET ? t('These belong to this device. The key stays in the app’s own storage, never in your library.') : t('These belong to this computer. The key is kept encrypted here, never in your library.')}</p>
           <label class="opt-row opt-select"><span class="opt-label">${t('Protocol')}</span>
             <select data-ai="protocol">${AI_PROTOCOLS.map(([v, l]) => `<option value="${v}"${v === s.protocol ? ' selected' : ''}>${t(l)}</option>`).join('')}</select></label>
           <label class="opt-row opt-select"><span class="opt-label">${t('Endpoint')}</span>

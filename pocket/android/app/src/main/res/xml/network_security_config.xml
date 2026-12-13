@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI tools: the writer's model server on their own network (Ollama, LM
+     Studio, a Mac on the Wi-Fi) usually speaks plain http. Android can only
+     list domains here, not address ranges, so plain http is allowed at the
+     network level; the app itself sends it only to private addresses and
+     needs https for everything else (checkEndpoint in ai-client.js). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

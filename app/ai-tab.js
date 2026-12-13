@@ -107,7 +107,7 @@ function renderAiTab() {
   pane.querySelectorAll('[data-ai-section]').forEach((b) => { b.onclick = () => { aiSection = b.dataset.aiSection; renderAiTab(); }; });
   const body = pane.querySelector('.ai-body');
   if (!aiConn || !aiConn.url) {
-    body.innerHTML = `<p class="ai-empty">${t('Connect your model first: {menu}, then AI.', { menu: window.neo.platform === 'darwin' ? t('NEO → Options…') : t('File → Options…') })}</p>`;
+    body.innerHTML = `<p class="ai-empty">${t('Connect your model first: {menu}, then AI.', { menu: IS_POCKET ? t('⋯ → Options…') : window.neo.platform === 'darwin' ? t('NEO → Options…') : t('File → Options…') })}</p>`;
   }
   if (aiSection === 'core') renderAiCore(body);
   else if (aiSection === 'creative') renderAiCreative(body); // app/ai-scan.js
@@ -386,11 +386,11 @@ function renderAiCore(body) {
       <textarea data-ai-instructions rows="4" placeholder="${t('Anything every AI request about this book should know.')}">${escHtml(aiData.instructions || '')}</textarea></label>
     <label class="ai-field"><span class="ai-label">${t('Model')}</span>
       <select data-ai-model>
-        <option value="">${def ? t('This computer’s default ({model})', { model: escHtml(def) }) : t('This computer’s default')}</option>
+        <option value="">${IS_POCKET ? (def ? t('This device’s default ({model})', { model: escHtml(def) }) : t('This device’s default')) : (def ? t('This computer’s default ({model})', { model: escHtml(def) }) : t('This computer’s default'))}</option>
         ${models.map((x) => `<option value="${escHtml(x.id)}"${aiData.model === x.id ? ' selected' : ''}>${escHtml(x.name || x.id)}</option>`).join('')}
         ${aiData.model && !models.some((x) => x.id === aiData.model) ? `<option value="${escHtml(aiData.model)}" selected>${escHtml(aiData.model)}</option>` : ''}
       </select></label>
-    ${m.missing ? `<p class="ai-note">${t('{model} isn’t on this computer’s server, so {other} is used here.', { model: escHtml(aiData.model), other: escHtml(m.id || t('nothing')) })}</p>` : ''}`;
+    ${m.missing ? `<p class="ai-note">${(IS_POCKET ? t('{model} isn’t on this device’s server, so {other} is used here.', { model: escHtml(aiData.model), other: escHtml(m.id || t('nothing')) }) : t('{model} isn’t on this computer’s server, so {other} is used here.', { model: escHtml(aiData.model), other: escHtml(m.id || t('nothing')) }))}</p>` : ''}`;
   body.appendChild(wrap);
 
   wrap.addEventListener('change', (e) => {

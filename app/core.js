@@ -308,7 +308,7 @@ const FEATURES = [
   { key: 'exports', label: tk('More exports'), desc: tk('Manuscript Format, plain text, Markdown and web page, and Import Chapters.'), pocket: true, pocketDesc: tk('Plain text, Markdown and web page, beside Word and EPUB.') },
   // the AI tab and its connection settings (app/ai-*.js, ai-client.js); Pocket
   // gets it once its bridge can reach the model
-  { key: 'ai', label: tk('AI tools'), desc: tk('An AI tab beside Darlings, using your own language model on this computer or your network.'), pocket: false }
+  { key: 'ai', label: tk('AI tools'), desc: tk('An AI tab beside Darlings, using your own language model on this computer or your network.'), pocket: true, pocketDesc: tk('An AI tab beside Darlings, using your own language model on your network. The connection is set on each device.') }
 ];
 const featureOn = (key) => {
   if (!library || !library.features || !library.features[key]) return false;

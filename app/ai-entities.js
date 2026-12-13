@@ -47,18 +47,31 @@ function aiEntities(kind) {
   const e = aiData[kind];
   e.items = Array.isArray(e.items) ? e.items : [];
   e.scanMark = e.scanMark && typeof e.scanMark === 'object' ? e.scanMark : {};
+  e.deleted = e.deleted && typeof e.deleted === 'object' ? e.deleted : {};
   return e;
+}
+
+// gone from the list for good: the mark keeps another device's copy from
+// bringing it back
+function aiForget(kind, id) {
+  const store = aiEntities(kind);
+  store.items = store.items.filter((x) => x.id !== id);
+  store.deleted[id] = new Date().toISOString();
+}
+
+// two entries that answer to the same name
+function aiFlagSameNames(kind) {
+  const seen = new Map();
+  for (const it of aiEntities(kind).items) {
+    const n = aiNorm(it.name);
+    if (seen.has(n)) { it.conflict = true; seen.get(n).conflict = true; } else seen.set(n, it);
+  }
 }
 
 const aiNewId = (kind) => kind.slice(0, 2) + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 // A paragraph's fingerprint: what it says, not where it sits
-function aiFingerprint(text) {
-  let h = 0x811c9dc5;
-  const s = String(text).replace(/\s+/g, ' ').trim();
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(36);
-}
+const aiFingerprint = (text) => NeoAI.fingerprint(text);
 
 const aiNorm = (s) => String(s || '').toLocaleLowerCase().replace(/[’']/g, '\'').replace(/\s+/g, ' ').trim();
 const aiNamesOf = (item) => [item.name, ...(item.otherNames || [])].map(aiNorm).filter(Boolean);
@@ -89,7 +102,7 @@ function aiKnownText(kind, items) {
 // ---- the scan ----
 
 async function aiScanEntities(kind, { priority = 5 } = {}) {
-  if (aiScanning[kind] || !aiData || !book) return;
+  if (aiScanning[kind] || aiBgRunning || !aiData || !book) return;
   const k = AI_ENTITY_KINDS[kind];
   const bookId = book.id;
   const store = aiEntities(kind);
@@ -222,12 +235,7 @@ async function aiMergeFindings(kind, found, priority) {
       });
     }
   }
-  // two entries that answer to the same name
-  const seen = new Map();
-  for (const it of store.items) {
-    const n = aiNorm(it.name);
-    if (seen.has(n)) { it.conflict = true; seen.get(n).conflict = true; } else seen.set(n, it);
-  }
+  aiFlagSameNames(kind);
 }
 
 function aiApplyFinding(kind, entry, p, now) {
@@ -329,7 +337,8 @@ function renderAiEntityDetail(el, kind, it) {
       if (f === 'otherNames') it.otherNames = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
       else if (f === 'name') it.name = e.target.value.trim() || it.name;
       else it[f] = e.target.value;
-      if (f !== 'notes') it.editedAt = new Date().toISOString();
+      it.at = new Date().toISOString();
+      if (f !== 'notes') it.editedAt = it.at;
       aiSave();
       if (f === 'name') renderAiTab();
     } else if (e.target.dataset.act === 'merge' && e.target.value) {
@@ -338,9 +347,9 @@ function renderAiEntityDetail(el, kind, it) {
       into.otherNames = [...new Set([...(into.otherNames || []), it.name, ...(it.otherNames || [])])].filter((n) => aiNorm(n) !== aiNorm(into.name));
       if (it[k.describe] && it[k.describe] !== into[k.describe]) into[k.describe] = [into[k.describe], it[k.describe]].filter(Boolean).join('\n\n');
       if (it.notes) into.notes = [into.notes, it.notes].filter(Boolean).join('\n\n');
-      into.editedAt = new Date().toISOString();
+      into.editedAt = into.at = new Date().toISOString();
       into.conflict = false;
-      store.items = store.items.filter((x) => x.id !== it.id);
+      aiForget(kind, it.id);
       aiPicked[kind] = into.id;
       aiMarkGone(kind, aiBookParagraphs());
       aiSave();
@@ -361,13 +370,14 @@ function renderAiEntityDetail(el, kind, it) {
       else if (act === 'split') {
         const copy = { ...it, id: aiNewId(kind), name: it.name + ' (2)', otherNames: [], notes: '', suggestion: null, conflict: false, editedAt: new Date().toISOString() };
         it.conflict = false;
-        store.items.push(copy);
+        aiEntities(kind).items.push(copy);
         aiPicked[kind] = copy.id;
       } else if (act === 'delete') {
         const ok = await optionModal(t('Delete {name}?', { name: escHtml(it.name) }), t('Only this list forgets them. Your book is untouched.'), [{ label: t('Delete'), value: true, danger: true }]);
         if (!ok) return;
-        store.items = store.items.filter((x) => x.id !== it.id);
+        aiForget(kind, it.id);
       }
+      it.at = new Date().toISOString();
       aiSave();
       renderAiTab();
     };

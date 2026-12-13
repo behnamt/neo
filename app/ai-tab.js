@@ -5,8 +5,9 @@
 /*  One tab after Darlings while the `ai` feature is on, for prose     */
 /*  books only (a script gets its own sections someday). It holds the  */
 /*  AI sections: Core (POV, tense, genre, style of writing, the model, */
-/*  your instructions) now; Characters, Locations and Creative later.  */
-/*  A book's AI data is its sidecar, ai.json, which syncs with it.     */
+/*  your instructions), Characters, Locations and Creative. A book's   */
+/*  AI data is its sidecar, ai.json, which syncs with it: another      */
+/*  device's copy is merged in entry by entry (NeoAI.mergeSidecar).    */
 /*  Nothing here ever interrupts the writer: work happens in the       */
 /*  background, and its progress and failures show only in the tab's  */
 /*  own status line.                                                    */
@@ -15,7 +16,8 @@
 const AI_SECTIONS = [
   { key: 'core', label: tk('Core') },
   { key: 'characters', label: tk('Characters') },
-  { key: 'locations', label: tk('Locations') }
+  { key: 'locations', label: tk('Locations') },
+  { key: 'creative', label: tk('Creative') }
 ];
 const AI_GENRES = [tk('Literary fiction'), tk('Science fiction'), tk('Fantasy'), tk('Mystery'), tk('Thriller'), tk('Horror'),
   tk('Romance'), tk('Historical fiction'), tk('Young adult'), tk('Children’s'), tk('Memoir'), tk('Nonfiction')];
@@ -35,8 +37,20 @@ let aiCoreRunning = null;   // the Core reading in flight
 const aiTabShown = () => !!book && featureOn('ai') && !isScript() && !!window.neo.ai && typeof NeoAI !== 'undefined';
 
 function emptyAiData() {
-  return { version: 1, model: '', core: { edited: {} }, instructions: '' };
+  return { version: 1, model: '', core: { edited: {}, at: {} }, instructions: '', at: {} };
 }
+
+function aiNormalize(data) {
+  const d = { ...emptyAiData(), ...(data && typeof data === 'object' ? data : {}) };
+  d.core = { ...(d.core || {}) };
+  d.core.edited = d.core.edited || {};
+  d.core.at = d.core.at || {};
+  d.at = d.at || {};
+  return d;
+}
+
+// a scan or a reading in flight holds parts of aiData: a merge waits for it
+const aiBusy = () => !!aiCoreRunning || Object.values(aiScanning).some(Boolean) || aiBgRunning || aiCreativeRunning;
 
 // ---- the tab ----
 
@@ -96,6 +110,7 @@ function renderAiTab() {
     body.innerHTML = `<p class="ai-empty">${t('Connect your model first: {menu}, then AI.', { menu: window.neo.platform === 'darwin' ? t('NEO → Options…') : t('File → Options…') })}</p>`;
   }
   if (aiSection === 'core') renderAiCore(body);
+  else if (aiSection === 'creative') renderAiCreative(body); // app/ai-scan.js
   else renderAiEntities(body, aiSection); // app/ai-entities.js
 }
 
@@ -117,10 +132,10 @@ async function aiBookOpened() {
   const bookId = book.id;
   const data = await window.neo.readJSON(bookId, 'ai', null).catch(() => null);
   if (!book || book.id !== bookId) return;
-  aiData = { ...emptyAiData(), ...(data && typeof data === 'object' ? data : {}) };
-  aiData.core = { edited: {}, ...(aiData.core || {}) };
-  aiData.core.edited = aiData.core.edited || {};
+  aiData = aiNormalize(data);
   aiDataBook = bookId;
+  aiLastScanAt = Date.now();
+  aiWrittenSince = false;
   aiDataSaved = data ? JSON.stringify(data) : '';
   await aiLoadConnection();
   if (currentTab === 'ai') renderAiTab();
@@ -130,8 +145,8 @@ async function aiBookOpened() {
 
 function aiBookClosed(bookId) {
   clearTimeout(aiSaveTimer);
-  if (aiData && aiDataBook) aiWriteNow();
   if (bookId && window.neo.ai) window.neo.ai.cancel(bookId);
+  if (aiData && aiDataBook) aiWriteNow({ closing: true });
   aiData = null;
   aiDataBook = null;
   aiCoreRunning = null;
@@ -142,14 +157,45 @@ function aiSave() {
   aiSaveTimer = setTimeout(aiWriteNow, 600);
 }
 
-// written only when something changed: the library syncs, and an
-// unchanged file rewritten would fight the other device
-function aiWriteNow() {
+// Written only when something changed: the library syncs, and an
+// unchanged file rewritten would fight the other device. What another
+// device wrote since is merged in first, so neither loses its findings.
+async function aiWriteNow({ closing = false } = {}) {
   if (!aiData || !aiDataBook) return;
-  const text = JSON.stringify(aiData);
+  if (aiBusy() && !closing) { aiSave(); return; }
+  const data = aiData;
+  const bookId = aiDataBook;
+  if (JSON.stringify(data) === aiDataSaved) return;
+  const merged = await aiMergeFromDisk(bookId, data);
+  const text = JSON.stringify(merged);
   if (text === aiDataSaved) return;
   aiDataSaved = text;
-  window.neo.writeJSON(aiDataBook, 'ai', aiData).catch((err) => window.neo.logError('ai.json write: ' + (err && err.message || err)));
+  window.neo.writeJSON(bookId, 'ai', merged).catch((err) => window.neo.logError('ai.json write: ' + (err && err.message || err)));
+}
+
+// ai.json as it is on disk, merged into `data` (in place, while it is
+// still the open book's) when another device changed it
+async function aiMergeFromDisk(bookId, data) {
+  const disk = await window.neo.readJSON(bookId, 'ai', null).catch(() => null);
+  if (!disk || JSON.stringify(disk) === aiDataSaved) return data;
+  const merged = aiNormalize(NeoAI.mergeSidecar(data, disk));
+  if (aiDataBook === bookId) aiDataSaved = JSON.stringify(disk); // seen: written over only if the merge differs
+  if (aiData === data && aiDataBook === bookId) {
+    for (const k of Object.keys(aiData)) if (!(k in merged)) delete aiData[k];
+    Object.assign(aiData, merged);
+    for (const kind of Object.keys(AI_ENTITY_KINDS)) if (aiData[kind]) aiFlagSameNames(kind);
+    if (currentTab === 'ai') renderAiTab();
+    return aiData;
+  }
+  return merged;
+}
+
+// another device's findings, taken in while nothing here is reading
+async function aiSyncFromDisk() {
+  if (!aiData || !aiDataBook || aiBusy()) return;
+  const before = JSON.stringify(aiData);
+  await aiMergeFromDisk(aiDataBook, aiData);
+  if (aiData && JSON.stringify(aiData) !== before) aiSave();
 }
 
 async function aiLoadConnection() {
@@ -295,6 +341,7 @@ async function readCore(fields, { priority = 0 } = {}) {
         else if (f === 'povCharacters') c.povCharacters = Array.isArray(got.povCharacters) ? got.povCharacters.map(String).filter(Boolean).slice(0, 12) : c.povCharacters;
         else if (f === 'tense') c.tense = ['past', 'present'].includes(String(got.tense).toLowerCase()) ? String(got.tense).toLowerCase() : c.tense;
         else c[f] = String(got[f]).trim();
+        c.at[f] = new Date().toISOString();
       }
       c.detectedAt = new Date().toISOString();
       aiSave();
@@ -351,17 +398,18 @@ function renderAiCore(body) {
     if (el.dataset.core) {
       const f = el.dataset.core;
       c[f] = f === 'povCharacters' ? el.value.split(',').map((s) => s.trim()).filter(Boolean) : el.value.trim();
-      c.edited[f] = new Date().toISOString();
+      c.edited[f] = c.at[f] = new Date().toISOString();
       aiSave();
       if (f === 'pov') renderAiTab(); // one character or several
     } else if (el.matches('[data-ai-model]')) {
       aiData.model = el.value;
+      aiData.at.model = new Date().toISOString();
       aiSave();
       renderAiTab();
     }
   });
   wrap.addEventListener('input', (e) => {
-    if (e.target.matches('[data-ai-instructions]')) { aiData.instructions = e.target.value; aiSave(); }
+    if (e.target.matches('[data-ai-instructions]')) { aiData.instructions = e.target.value; aiData.at.instructions = new Date().toISOString(); aiSave(); }
   });
   wrap.querySelector('[data-ai-refresh]').addEventListener('click', async () => {
     if (c.edited.style && (c.style || '').trim()) {

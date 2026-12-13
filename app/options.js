@@ -230,6 +230,9 @@ function aiOptionsHtml(s) {
           <label class="opt-row opt-select"><span class="opt-label">${t('Default model')}</span>
             <select data-ai="defaultModel">${aiModelOptions(s.models, s.defaultModel)}</select></label>
           <div class="opt-row opt-select"><button type="button" class="btn-link" data-ai-test>${t('Test connection')}</button><span class="opt-ai-status" role="status"></span></div>
+          <label class="opt-row opt-select"><span class="opt-label">${t('Read new pages every')}</span>
+            <span class="opt-ai-ctx"><input type="number" data-ai="scanMinutes" min="0" step="1" value="${aiScanMinutes()}"> ${t('minutes')}</span></label>
+          <p class="opt-note">${t('Only after you’ve written, never while you type, and only on the device you write on. 0 turns it off. This one follows your library.')}</p>
         </section>`;
 }
 
@@ -256,6 +259,12 @@ function wireAiOptions(bd) {
       if (!c.ok) { say(t(c.error), true); return; }
       await window.neo.ai.setSettings({ url: v.trim() });
       say('');
+    } else if (field === 'scanMinutes') {
+      const m = Math.round(Number(v));
+      if (!(m >= 0)) { e.target.value = aiScanMinutes(); return; }
+      library.aiScanMinutes = m;
+      await writeLibrary();
+      return;
     } else if (field === 'maxContext') {
       const k = Math.round(Number(v));
       if (!(k > 0)) { e.target.value = 256; return; }

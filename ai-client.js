@@ -318,12 +318,107 @@
     return e;
   }
 
+  // ---- the sidecar on two devices ----
+  //
+  // A paragraph's (or an idea's) fingerprint: what it says, not where it sits
+  function fingerprint(text) {
+    let h = 0x811c9dc5;
+    const s = String(text).replace(/\s+/g, ' ').trim();
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36);
+  }
+
+  // ISO times compare as strings; a missing one is oldest
+  const later = (a, b) => String(a || '') > String(b || '');
+  const maxTime = (...xs) => xs.reduce((m, x) => (later(x, m) ? x : m), '');
+  const stampOf = (it) => maxTime(it && it.at, it && it.editedAt, it && it.updatedAt);
+
+  // ai.json as this device holds it, and as another device left it on
+  // disk: merged entry by entry, never last-write-wins. Every value carries
+  // a time: the newer one stands. Deleted entries leave a mark so a sync
+  // can't bring them back; dismissed ideas likewise.
+  function mergeSidecar(local, disk) {
+    if (!disk || typeof disk !== 'object') return local;
+    if (!local || typeof local !== 'object') return disk;
+    const out = { ...disk, ...local };
+
+    const la = local.at || {};
+    const da = disk.at || {};
+    out.at = { ...da, ...la };
+    for (const f of ['model', 'instructions']) {
+      if (later(da[f], la[f])) { out[f] = disk[f]; out.at[f] = da[f]; }
+    }
+
+    const lc = local.core || {};
+    const dc = disk.core || {};
+    const fieldAt = (c, f) => (c.at && c.at[f]) || (c.edited && c.edited[f]) || c.detectedAt;
+    const core = { ...dc, ...lc, at: {}, edited: {} };
+    const fields = new Set([...Object.keys(lc), ...Object.keys(dc)].filter((k) => !['at', 'edited', 'detectedAt'].includes(k)));
+    for (const f of fields) {
+      const from = later(fieldAt(dc, f), fieldAt(lc, f)) ? dc : lc;
+      core[f] = from[f];
+      if (fieldAt(from, f)) core.at[f] = fieldAt(from, f);
+      if (from.edited && from.edited[f]) core.edited[f] = from.edited[f];
+    }
+    core.detectedAt = maxTime(lc.detectedAt, dc.detectedAt) || undefined;
+    out.core = core;
+
+    for (const kind of ['characters', 'locations']) {
+      if (local[kind] || disk[kind]) out[kind] = mergeEntities(local[kind], disk[kind]);
+    }
+    if (local.creative || disk.creative) out.creative = mergeCreative(local.creative, disk.creative);
+    return out;
+  }
+
+  function mergeEntities(l, d) {
+    l = l || {};
+    d = d || {};
+    const deleted = { ...(d.deleted || {}), ...(l.deleted || {}) };
+    const byId = new Map();
+    for (const it of l.items || []) byId.set(it.id, it);
+    for (const it of d.items || []) {
+      const mine = byId.get(it.id);
+      if (!mine || later(stampOf(it), stampOf(mine))) byId.set(it.id, it);
+    }
+    const diskMark = later(d.scannedAt, l.scannedAt);
+    return {
+      ...d,
+      ...l,
+      items: [...byId.values()].filter((it) => !deleted[it.id]),
+      deleted,
+      scanMark: (diskMark ? d.scanMark : l.scanMark) || {},
+      scannedAt: (diskMark ? d.scannedAt : l.scannedAt) || ''
+    };
+  }
+
+  // Pinned items from both sides stay; of the rest, the newer scan's list
+  // stands (a scan replaces only what isn't pinned)
+  function mergeCreative(l, d) {
+    l = l || {};
+    d = d || {};
+    const dismissed = [...new Set([...(d.dismissed || []), ...(l.dismissed || [])])];
+    const gone = new Set(dismissed);
+    const newer = later(d.updatedAt, l.updatedAt) ? d : l;
+    const out = { ...d, ...l, dismissed, updatedAt: maxTime(l.updatedAt, d.updatedAt) };
+    for (const list of ['ideas', 'considerations']) {
+      const byId = new Map();
+      for (const it of l[list] || []) byId.set(it.id, it);
+      for (const it of d[list] || []) {
+        const mine = byId.get(it.id);
+        if (!mine || later(stampOf(it), stampOf(mine))) byId.set(it.id, it);
+      }
+      const current = new Set((newer[list] || []).map((it) => it.id));
+      out[list] = [...byId.values()].filter((it) => (it.pinned || current.has(it.id)) && !gone.has(it.fp));
+    }
+    return out;
+  }
+
   const api = {
     DEFAULT_MAX_CONTEXT, DEFAULT_RESERVE,
     apiBase, isPrivateHost, checkEndpoint,
     listModels, complete, parseJSON, stripThinking,
     estimateTokens, effectiveMaxContext, buildPrompt, batches, coreText,
-    createQueue
+    createQueue, fingerprint, mergeSidecar
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.NeoAI = api;

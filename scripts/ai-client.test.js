@@ -171,3 +171,50 @@ describe('a few at a time', () => {
     } finally { await llm.close(); }
   });
 });
+
+describe('ai.json on two devices', () => {
+  const T1 = '2026-12-13T10:00:00.000Z';
+  const T2 = '2026-12-13T11:00:00.000Z';
+  const T3 = '2026-12-13T12:00:00.000Z';
+
+  test('Core: the newer value of each field stands', () => {
+    const local = { core: { genre: 'Fantasy', tense: 'past', at: { genre: T3, tense: T1 }, edited: { genre: T3 } } };
+    const disk = { core: { genre: 'Horror', tense: 'present', at: { genre: T1, tense: T2 }, edited: {} } };
+    const m = NeoAI.mergeSidecar(local, disk);
+    assert.equal(m.core.genre, 'Fantasy');
+    assert.equal(m.core.edited.genre, T3);
+    assert.equal(m.core.tense, 'present');
+  });
+
+  test('the model and the writer’s instructions: the newer stands', () => {
+    const m = NeoAI.mergeSidecar({ model: 'a', instructions: 'mine', at: { model: T1, instructions: T3 } },
+      { model: 'b', instructions: 'theirs', at: { model: T2, instructions: T2 } });
+    assert.equal(m.model, 'b');
+    assert.equal(m.instructions, 'mine');
+  });
+
+  test('entries from both devices survive; the newer copy of one stands; a deleted one stays deleted', () => {
+    const local = { characters: { items: [{ id: 'a', name: 'Ann', updatedAt: T1 }, { id: 'b', name: 'Bo', editedAt: T3 }], deleted: { x: T2 }, scanMark: { c1: ['1'] }, scannedAt: T1 } };
+    const disk = { characters: { items: [{ id: 'b', name: 'Bob', updatedAt: T2 }, { id: 'c', name: 'Cy', updatedAt: T2 }, { id: 'x', name: 'Gone', updatedAt: T3 }], scanMark: { c1: ['2'] }, scannedAt: T2 } };
+    const c = NeoAI.mergeSidecar(local, disk).characters;
+    assert.deepEqual(c.items.map((i) => i.name).sort(), ['Ann', 'Bo', 'Cy']);
+    assert.deepEqual(c.scanMark, { c1: ['2'] });
+    assert.equal(c.scannedAt, T2);
+    assert.ok(c.deleted.x);
+  });
+
+  test('Creative: pins from both stay, the newer scan’s list stands, dismissed ideas stay gone', () => {
+    const local = { creative: { updatedAt: T1, dismissed: ['fpD'], ideas: [{ id: 'p', text: 'pinned here', fp: 'fpP', pinned: true }, { id: 'o', text: 'old', fp: 'fpO' }], considerations: [] } };
+    const disk = { creative: { updatedAt: T2, dismissed: [], ideas: [{ id: 'n', text: 'new', fp: 'fpN' }, { id: 'd', text: 'dismissed here', fp: 'fpD' }], considerations: [{ id: 'k', text: 'k', fp: 'fpK' }] } };
+    const c = NeoAI.mergeSidecar(local, disk).creative;
+    assert.deepEqual(c.ideas.map((i) => i.id).sort(), ['n', 'p']);
+    assert.deepEqual(c.considerations.map((i) => i.id), ['k']);
+    assert.deepEqual(c.dismissed, ['fpD']);
+    assert.equal(c.updatedAt, T2);
+  });
+
+  test('nothing on disk: this device’s copy as it is', () => {
+    const local = { core: {} };
+    assert.equal(NeoAI.mergeSidecar(local, null), local);
+  });
+});

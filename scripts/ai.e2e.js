@@ -419,6 +419,118 @@ test('Locations work the same way: their own list, read from the book, with the 
   answer = prev;
 });
 
+const isScan = (r) => r.body && r.body.messages && /these four keys/.test(r.body.messages[0].content || '');
+const isCreative = (r) => r.body && r.body.messages && /keep their book moving/.test(r.body.messages[0].content || '');
+let ideaRound = 0;
+const scanAnswer = (prev) => (req) => {
+  const sys = req.body.messages[0].content;
+  if (/numbered list of/.test(sys)) return '{"groups":[]}';
+  const prose = req.body.messages[1].content.split('<manuscript>')[1] || '';
+  if (/these four keys/.test(sys)) {
+    return JSON.stringify({
+      characters: /Odile/.test(prose) ? [{ name: 'Odile', otherNames: [], personality: 'Brisk; owns the mill.' }] : [],
+      locations: /mill/.test(prose) ? [{ name: 'the mill', otherNames: [], description: 'A loud mill by the river.' }] : [],
+      ideas: ['Let the mill’s noise hide a conversation.'],
+      considerations: ['Who pays for the convoy?']
+    });
+  }
+  if (/keep their book moving/.test(sys)) {
+    ideaRound++;
+    return JSON.stringify({ ideas: ['Idea A' + ideaRound, 'Idea B' + ideaRound, 'Keep me'], considerations: ['Consider ' + ideaRound] });
+  }
+  return prev(req);
+};
+
+test('the background scan waits for writing, a quiet moment and the interval', async () => {
+  await js(`aiWrittenSince = false; aiLastScanAt = Date.now()`);
+  assert.equal(await js(`aiScanDue(Date.now() + 16 * 60000)`), false, 'nothing written here');
+  await js(`document.querySelectorAll('.chapter-body')[1].dispatchEvent(new Event('input', { bubbles: true }))`);
+  assert.equal(await js(`aiScanDue(Date.now() + 2000)`), false, 'mid-keystroke, and too soon');
+  assert.equal(await js(`aiScanDue(Date.now() + 16 * 60000)`), true);
+  await js(`library.aiScanMinutes = 0`);
+  assert.equal(await js(`aiScanDue(Date.now() + 16 * 60000)`), false, '0 turns it off');
+  await js(`delete library.aiScanMinutes`);
+});
+
+test('one background request reads the changed chapter for characters, locations, ideas and things to consider', async () => {
+  const prev = answer;
+  answer = scanAnswer(prev);
+  await addParagraph(1, 'Odile shouted over the clatter of the mill.');
+  await tick(1000);
+  const before = llm.requests.length;
+  await js(`aiBackgroundScan()`);
+  await until(`!aiBgRunning`, 15000);
+  const sent = llm.requests.slice(before).filter(isScan);
+  assert.equal(sent.length, 1, 'one combined request');
+  const prose = sent[0].body.messages[1].content.split('<manuscript>')[1];
+  assert.match(prose, /\[c2p\d+\] Odile/);
+  assert.doesNotMatch(prose, /\[c1p/, 'only the chapter that changed');
+  assert.match(sent[0].body.messages[1].content, /<known>[\s\S]*Ines/);
+  assert.ok(await js(`aiData.characters.items.some((c) => c.name === 'Odile')`));
+  assert.ok(await js(`aiData.locations.items.some((c) => c.name === 'the mill')`));
+  assert.deepEqual(await js(`aiData.creative.ideas.map((i) => i.text)`), ['Let the mill’s noise hide a conversation.']);
+  assert.equal(await js(`aiFreshParagraphs('characters', aiBookParagraphs()).length`), 0, 'the scan mark moved');
+  const n = llm.requests.length;
+  await js(`aiWrittenSince = true; aiBackgroundScan()`);
+  await until(`!aiBgRunning`);
+  assert.equal(llm.requests.length, n, 'nothing new, no request');
+  answer = prev;
+});
+
+test('Creative: Get things moving, pin and dismiss', async () => {
+  const prev = answer;
+  answer = scanAnswer(prev);
+  await section('creative');
+  assert.match(await js(`document.querySelector('#ai-pane .ai-detect').textContent`), /Get things moving/);
+  await js(`document.querySelector('#ai-pane .ai-detect').click()`);
+  await until(`!aiCreativeRunning`, 15000);
+  await tick(100);
+  const req = llm.requests.filter(isCreative).pop();
+  assert.match(req.body.messages[1].content, /<core>/);
+  assert.deepEqual(await js(`aiData.creative.ideas.map((i) => i.text)`), ['Idea A1', 'Idea B1', 'Keep me']);
+  const card = (text) => `[...document.querySelectorAll('#ai-pane .ai-card')].find((c) => c.querySelector('p').textContent === ${JSON.stringify(text)})`;
+  await js(`${card('Keep me')}.querySelector('[data-act="pin"]').click()`);
+  await tick(100);
+  await js(`${card('Idea B1')}.querySelector('[data-act="dismiss"]').click()`);
+  await tick(100);
+  await shot('ai-creative');
+  ideaRound = 0; // the same ideas come back
+  await js(`document.querySelector('#ai-pane .ai-detect').click()`);
+  await until(`!aiCreativeRunning`, 15000);
+  const ideas = await js(`aiData.creative.ideas.map((i) => i.text + (i.pinned ? '*' : ''))`);
+  assert.deepEqual(ideas, ['Keep me*', 'Idea A1'], 'the pinned one stays, the dismissed one stays away');
+  assert.match(llm.requests.filter(isCreative).pop().body.messages[1].content, /Not wanted:\n- Idea B1/);
+  answer = prev;
+});
+
+test('another device’s ai.json is merged in, not written over', async () => {
+  await tick(1000);
+  const disk = aiOnDisk();
+  const later = new Date(Date.now() + 60000).toISOString();
+  disk.characters.items.push({ id: 'ch-other', name: 'Pell', otherNames: [], personality: 'From the other device.', updatedAt: later });
+  disk.instructions = 'Written on the phone.';
+  disk.at = { ...(disk.at || {}), instructions: later };
+  fs.writeFileSync(path.join(bookDir(), 'ai.json'), JSON.stringify(disk));
+  await js(`aiCreative().ideas[0].pinned = false; aiCreative().ideas[0].at = new Date().toISOString(); aiSave()`);
+  await js(`aiSyncFromDisk()`);
+  await tick(1200);
+  assert.ok(await js(`aiData.characters.items.some((c) => c.name === 'Pell')`));
+  assert.equal(await js(`aiData.instructions`), 'Written on the phone.');
+  const after = aiOnDisk();
+  assert.ok(after.characters.items.some((c) => c.name === 'Pell'), 'the other device’s character');
+  assert.ok(after.characters.items.some((c) => c.name === 'Odile'), 'and this one’s');
+  assert.equal(after.creative.ideas.find((i) => i.text === 'Keep me').pinned, false, 'this device’s newer change too');
+});
+
+test('Options sets how often new pages are read, in the library', async () => {
+  await openOpts();
+  assert.equal(await js(`document.querySelector('.options-modal [data-ai="scanMinutes"]').value`), '15');
+  await setField('scanMinutes', '30');
+  await tick(400);
+  assert.equal(JSON.parse(libraryText()).aiScanMinutes, 30);
+  await closeOpts();
+});
+
 test('turning the feature off takes the tab away', async () => {
   await js(`setFeature('ai', false)`);
   await tick(300);

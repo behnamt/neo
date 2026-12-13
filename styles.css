@@ -2520,3 +2520,11 @@ body.light .options-modal .opt-ai input { border-color: #cfc9bd; }
 #ai-pane .ai-conflict-note { color: inherit; }
 #ai-pane .ai-detect { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 6px; padding: 6px 14px; font-family: inherit; }
 #ai-pane .ai-detect:disabled { opacity: 0.5; cursor: default; }
+#ai-pane .ai-creative-list { margin-bottom: 26px; }
+#ai-pane .ai-cards { list-style: none; margin: 0; padding: 0; }
+#ai-pane .ai-card { position: relative; padding: 10px 12px; margin: 0 0 8px; border-radius: 6px; outline: none; border-left: 3px solid transparent; }
+#ai-pane .ai-card:hover, #ai-pane .ai-card:focus-within { background: color-mix(in srgb, currentColor 5%, transparent); }
+#ai-pane .ai-card.pinned { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+#ai-pane .ai-card p { margin: 0 0 4px; }
+#ai-pane .ai-card-acts { display: flex; gap: 14px; justify-content: flex-end; }
+#ai-pane .ai-card:hover .ai-link, #ai-pane .ai-card:focus-within .ai-link { opacity: 1; }

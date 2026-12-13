@@ -2499,3 +2499,24 @@ body.light .options-modal .opt-ai input { border-color: #cfc9bd; }
 #ai-pane .ai-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--accent); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
 #ai-pane .ai-field:hover .ai-link, #ai-pane .ai-link:focus-visible { opacity: 1; }
 #ai-pane .ai-link:disabled { cursor: default; opacity: 0.4; }
+#ai-pane .ai-link.shown { opacity: 1; }
+#ai-pane .ai-entity-top { display: flex; align-items: baseline; gap: 16px; margin-bottom: 22px; }
+#ai-pane .ai-when { font-size: 12.5px; color: var(--muted); }
+#ai-pane .ai-split { display: grid; grid-template-columns: minmax(150px, 34%) 1fr; gap: 28px; align-items: start; }
+#ai-pane .ai-list { list-style: none; margin: 0; padding: 0; border-right: 1px solid color-mix(in srgb, currentColor 10%, transparent); max-height: 70vh; overflow-y: auto; }
+#ai-pane .ai-list li { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px 0 0 6px; cursor: pointer; outline: none; }
+#ai-pane .ai-list li:hover, #ai-pane .ai-list li:focus-visible { background: color-mix(in srgb, currentColor 5%, transparent); }
+#ai-pane .ai-list li.picked { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#ai-pane .ai-list li.gone .ai-name { color: var(--muted); font-style: italic; }
+#ai-pane .ai-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ai-pane .ai-conflict { font-size: 12px; }
+#ai-pane .ai-sugg-dot { color: var(--accent); }
+#ai-pane .ai-arrow { color: var(--muted); }
+#ai-pane .ai-meta { font-size: 13px; color: var(--muted); margin: -8px 0 18px; }
+#ai-pane .ai-suggestion { border-left: 3px solid var(--accent); padding: 8px 12px; margin: -8px 0 22px; font-size: 14px; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 6px 6px 0; }
+#ai-pane .ai-suggestion p { margin: 6px 0; }
+#ai-pane .ai-entity-actions { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+#ai-pane .ai-entity-actions select { width: auto; font-size: 13px; padding: 4px 8px; }
+#ai-pane .ai-conflict-note { color: inherit; }
+#ai-pane .ai-detect { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 6px; padding: 6px 14px; font-family: inherit; }
+#ai-pane .ai-detect:disabled { opacity: 0.5; cursor: default; }

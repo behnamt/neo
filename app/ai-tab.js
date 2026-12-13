@@ -13,7 +13,8 @@
 /* ================================================================== */
 
 const AI_SECTIONS = [
-  { key: 'core', label: tk('Core') }
+  { key: 'core', label: tk('Core') },
+  { key: 'characters', label: tk('Characters') }
 ];
 const AI_GENRES = [tk('Literary fiction'), tk('Science fiction'), tk('Fantasy'), tk('Mystery'), tk('Thriller'), tk('Horror'),
   tk('Romance'), tk('Historical fiction'), tk('Young adult'), tk('Children’s'), tk('Memoir'), tk('Nonfiction')];
@@ -94,6 +95,7 @@ function renderAiTab() {
     body.innerHTML = `<p class="ai-empty">${t('Connect your model first: {menu}, then AI.', { menu: window.neo.platform === 'darwin' ? t('NEO → Options…') : t('File → Options…') })}</p>`;
   }
   if (aiSection === 'core') renderAiCore(body);
+  else renderAiEntities(body, aiSection); // app/ai-entities.js
 }
 
 // ---- the sidecar ----
@@ -235,9 +237,9 @@ function aiSampleParagraphs(paras, tokens) {
 // One request about the book. Core and the writer's instructions go with
 // every one (Core leaves itself out while it is being read); Notes and the
 // Outline go in their own sections; the cap is this device's max context.
-async function aiAsk({ task, paragraphs, known, withCore = true, priority = 0, maxTokens }) {
+async function aiAsk({ task, paragraphs, known, withCore = true, priority = 0, maxTokens, notes }) {
   const core = withCore && aiData ? aiData.core : null;
-  const notes = await aiNotesText();
+  if (notes == null) notes = await aiNotesText();
   const p = NeoAI.buildPrompt({
     task,
     core,

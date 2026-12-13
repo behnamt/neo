@@ -242,6 +242,157 @@ test('a script has no AI tab', async () => {
   await js(`delete book.format; syncAiTab()`);
 });
 
+// The stand-in reads the paragraphs it is sent: Ines in every one, and
+// Brannock where he is written in, called Old Bran
+const charAnswer = (req) => {
+  const sys = req.body.messages[0].content;
+  const user = req.body.messages[1].content;
+  if (/numbered list of characters/.test(sys)) {
+    const lines = user.split('\n');
+    const n = (re) => lines.findIndex((l) => re.test(l)) + 1;
+    const groups = [];
+    if (n(/^\d+\. Bran$/) && n(/Brannock/)) groups.push([n(/Brannock/), n(/^\d+\. Bran$/)]);
+    if (n(/^\d+\. Ines$/) && n(/Inés/)) groups.push([n(/^\d+\. Ines$/), n(/Inés/)]);
+    return JSON.stringify({ groups });
+  }
+  if (!/keep track of the characters/.test(sys)) return coreAnswer(req);
+  const prose = (user.split('<manuscript>')[1] || '');
+  const out = [];
+  if (/Ines/.test(prose)) out.push({ name: 'Ines', otherNames: [], personality: 'Patient and watchful.' + (/convoy/.test(prose) ? ' She keeps her own counsel on the road.' : '') });
+  if (/Brannock/.test(prose)) out.push({ name: 'Brannock', otherNames: ['Old Bran'], personality: 'A gruff ferryman.' });
+  if (/the boy Bran /.test(prose)) out.push({ name: 'Bran', otherNames: [], personality: 'Loud.' });
+  if (/Inés/.test(prose)) out.push({ name: 'Inés', otherNames: [], personality: 'Restless.' });
+  return JSON.stringify({ characters: out });
+};
+const scanRequests = () => llm.requests.filter((r) => r.body && r.body.messages && /keep track of the characters/.test(r.body.messages[0].content));
+const section = async (name) => { await js(`document.querySelector('#ai-pane [data-ai-section="${name}"]').click()`); await tick(200); };
+const detect = async () => { await js(`document.querySelector('#ai-pane .ai-detect').click()`); await until(`!aiScanning.characters`, 15000); await tick(200); };
+const addParagraph = (chapter, text) => js(`(() => {
+  const body = document.querySelectorAll('.chapter-body')[${chapter}];
+  body.insertAdjacentHTML('beforeend', '<p>' + ${JSON.stringify(text)} + '</p>');
+  const id = body.closest('.chapter').dataset.id;
+  chapterHTML[id] = captureBody(body);
+  scheduleChapterSave(id);
+})()`);
+
+test('Detect characters reads the whole book the first time, in batches that fit', async () => {
+  answer = charAnswer;
+  await js(`window.neo.ai.setSettings({ maxContext: 5000 }).then(() => aiLoadConnection())`);
+  await clickTab('ai');
+  await section('characters');
+  assert.match(await js(`document.querySelector('#ai-pane .ai-empty').textContent`), /No characters yet/);
+  await detect();
+  const sent = scanRequests();
+  assert.ok(sent.length >= 2, 'more than one batch: ' + sent.length);
+  const ids = sent.flatMap((r) => [...r.body.messages[1].content.split('<manuscript>')[1].matchAll(/\[(c\d+p\d+)\]/g)].map((m) => m[1]));
+  assert.equal(ids.length, 40, 'every paragraph once');
+  assert.equal(new Set(ids).size, 40);
+  for (const r of sent) assert.match(r.body.messages[1].content, /<core>/, 'Core goes with every batch');
+  const names = await js(`aiData.characters.items.map((c) => c.name)`);
+  assert.deepEqual(names, ['Ines'], 'the same character from every batch is one entry');
+  assert.match(await js(`document.querySelector('#ai-pane .ai-detail [data-f="personality"]').value`), /Patient and watchful/);
+  assert.match(await js(`document.querySelector('#ai-pane .ai-meta').textContent`), /First appears in Chapter 1/);
+  await tick(800);
+  const disk = aiOnDisk();
+  assert.equal(disk.characters.items.length, 1);
+  assert.equal(Object.keys(disk.characters.scanMark).length, 2, 'a scan mark for each chapter');
+});
+
+test('nothing changed: nothing is sent', async () => {
+  const before = scanRequests().length;
+  await detect();
+  assert.equal(scanRequests().length, before);
+  assert.match(await js(`document.querySelector('#ai-pane .ai-status').textContent`), /Nothing new/);
+});
+
+test('a later scan sends only the changed paragraphs, with what is known', async () => {
+  const before = scanRequests().length;
+  await addParagraph(1, 'Brannock, whom the river towns called Old Bran, took their fare without a word.');
+  await detect();
+  const sent = scanRequests().slice(before);
+  assert.equal(sent.length, 1);
+  const user = sent[0].body.messages[1].content;
+  assert.match(user, /<known>\n- Ines: Patient and watchful/);
+  const prose = user.split('<manuscript>')[1];
+  assert.equal([...prose.matchAll(/\[c\d+p\d+\]/g)].length, 1, 'just the new paragraph');
+  assert.match(prose, /Brannock/);
+  assert.deepEqual(await js(`aiData.characters.items.map((c) => c.name).sort()`), ['Brannock', 'Ines']);
+  assert.deepEqual(await js(`aiData.characters.items.find((c) => c.name === 'Brannock').otherNames`), ['Old Bran']);
+});
+
+test('the list: one entry on the left, its details on the right', async () => {
+  await js(`document.querySelector('#ai-pane .ai-list li[data-id="' + aiData.characters.items.find((c) => c.name === 'Brannock').id + '"]').click()`);
+  await tick(200);
+  assert.equal(await js(`document.querySelector('#ai-pane .ai-detail [data-f="name"]').value`), 'Brannock');
+  assert.equal(await js(`document.querySelector('#ai-pane .ai-detail [data-f="otherNames"]').value`), 'Old Bran');
+  assert.match(await js(`document.querySelector('#ai-pane .ai-meta').textContent`), /First appears in Chapter 2/);
+  await shot('ai-characters');
+});
+
+test('an entry the writer edited keeps their words; the scan\'s news waits as a suggestion', async () => {
+  await js(`(() => { const ines = aiData.characters.items.find((c) => c.name === 'Ines'); aiPicked.characters = ines.id; renderAiTab(); })()`);
+  await tick(100);
+  await js(`(() => { const el = document.querySelector('#ai-pane .ai-detail [data-f="personality"]'); el.value = 'Mine: stubborn.'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await addParagraph(0, 'Ines watched the convoy go, and said nothing.');
+  await detect();
+  const ines = await js(`aiData.characters.items.find((c) => c.name === 'Ines')`);
+  assert.equal(ines.personality, 'Mine: stubborn.');
+  assert.match(ines.suggestion.personality, /keeps her own counsel/);
+  await js(`document.querySelector('#ai-pane .ai-suggestion [data-act="accept"]').click()`);
+  await tick(200);
+  assert.match(await js(`aiData.characters.items.find((c) => c.name === 'Ines').personality`), /keeps her own counsel/);
+  assert.equal(await js(`aiData.characters.items.find((c) => c.name === 'Ines').suggestion`), null);
+});
+
+test('one short merge call groups the same character under another name', async () => {
+  await addParagraph(1, 'Later the boy Bran came back for the oar.');
+  await addParagraph(1, 'At the inn they called her Inés, and she let them.');
+  await detect();
+  const merges = llm.requests.filter((r) => r.body && r.body.messages && /numbered list of characters/.test(r.body.messages[0].content));
+  assert.ok(merges.length >= 1);
+  assert.doesNotMatch(merges.at(-1).body.messages[1].content, /Patient|gruff/, 'names only, no prose');
+  const items = await js(`aiData.characters.items.map((c) => [c.name, c.otherNames, !!c.conflict])`);
+  assert.equal(items.length, 2, JSON.stringify(items));
+  assert.ok(items.find(([n]) => n === 'Brannock')[1].includes('Bran'));
+});
+
+test('two listed entries that may be one get a conflict mark; the writer merges them', async () => {
+  await js(`aiData.characters.items.push({ id: 'ch-dup', name: 'Ines', otherNames: [], personality: 'Another reading.', notes: '', editedAt: null, suggestion: null, conflict: false, gone: false }); aiMergeFindings('characters', [{ name: 'Nobody', personality: 'x' }], 5).then(() => renderAiTab())`);
+  await tick(600);
+  const marks = await js(`aiData.characters.items.filter((c) => c.name === 'Ines').map((c) => c.conflict)`);
+  assert.deepEqual(marks, [true, true]);
+  assert.equal(await js(`document.querySelectorAll('#ai-pane .ai-list .ai-conflict').length`), 2);
+  await js(`aiPicked.characters = 'ch-dup'; renderAiTab()`);
+  await tick(100);
+  const into = await js(`aiData.characters.items.find((c) => c.name === 'Ines' && c.id !== 'ch-dup').id`);
+  await js(`(() => { const s = document.querySelector('#ai-pane .ai-detail [data-act="merge"]'); s.value = ${JSON.stringify(into)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await tick(200);
+  const ines = await js(`aiData.characters.items.filter((c) => c.name === 'Ines')`);
+  assert.equal(ines.length, 1);
+  assert.equal(ines[0].conflict, false);
+  assert.match(ines[0].personality, /Another reading/);
+  await js(`aiData.characters.items = aiData.characters.items.filter((c) => c.name !== 'Nobody'); renderAiTab()`);
+});
+
+test('a character who leaves the text stays, marked, until the writer deletes them', async () => {
+  await js(`(() => {
+    for (const body of document.querySelectorAll('.chapter-body')) for (const p of [...body.querySelectorAll('p')]) if (/Brannock|Bran /.test(p.textContent)) p.remove();
+    for (const body of document.querySelectorAll('.chapter-body')) { const id = body.closest('.chapter').dataset.id; chapterHTML[id] = captureBody(body); scheduleChapterSave(id); }
+  })()`);
+  await detect();
+  const bran = await js(`aiData.characters.items.find((c) => c.name === 'Brannock')`);
+  assert.equal(bran.gone, true);
+  assert.equal(await js(`document.querySelector('#ai-pane .ai-list li.gone .ai-name').textContent`), 'Brannock');
+  await js(`aiPicked.characters = ${JSON.stringify(bran.id)}; renderAiTab()`);
+  await tick(100);
+  await js(`document.querySelector('#ai-pane .ai-detail [data-act="delete"]').click()`);
+  await tick(300);
+  await js(`lastModal().querySelector('.fr-choice').click()`);
+  await tick(300);
+  assert.equal(await js(`aiData.characters.items.some((c) => c.name === 'Brannock')`), false);
+  await js(`window.neo.ai.setSettings({ maxContext: 0 }).then(() => aiLoadConnection())`);
+});
+
 test('turning the feature off takes the tab away', async () => {
   await js(`setFeature('ai', false)`);
   await tick(300);

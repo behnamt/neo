@@ -11,7 +11,7 @@ const path = require('path');
 const APP_FILES = [
   'core', 'shelf', 'editor', 'typing', 'paragraphs', 'litrpg', 'typing-rules', 'vim',
   'screenplay', 'footnotes', 'nav', 'tabs', 'cards', 'saving', 'undo', 'find',
-  'spellcheck', 'menu', 'options', 'export', 'print', 'ai-tab', 'startup'
+  'spellcheck', 'menu', 'options', 'export', 'print', 'ai-tab', 'ai-entities', 'startup'
 ].map((name) => `app/${name}.js`);
 
 // the whole window's source in one string, for tests that pick functions out

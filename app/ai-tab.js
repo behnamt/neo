@@ -14,7 +14,8 @@
 
 const AI_SECTIONS = [
   { key: 'core', label: tk('Core') },
-  { key: 'characters', label: tk('Characters') }
+  { key: 'characters', label: tk('Characters') },
+  { key: 'locations', label: tk('Locations') }
 ];
 const AI_GENRES = [tk('Literary fiction'), tk('Science fiction'), tk('Fantasy'), tk('Mystery'), tk('Thriller'), tk('Horror'),
   tk('Romance'), tk('Historical fiction'), tk('Young adult'), tk('Children’s'), tk('Memoir'), tk('Nonfiction')];

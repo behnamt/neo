@@ -393,6 +393,32 @@ test('a character who leaves the text stays, marked, until the writer deletes th
   await js(`window.neo.ai.setSettings({ maxContext: 0 }).then(() => aiLoadConnection())`);
 });
 
+test('Locations work the same way: their own list, read from the book, with the chapters they are in', async () => {
+  const prev = answer;
+  answer = (req) => {
+    const sys = req.body.messages[0].content;
+    if (/numbered list of locations/.test(sys)) return '{"groups":[]}';
+    if (!/keep track of the places/.test(sys)) return prev(req);
+    const prose = req.body.messages[1].content.split('<manuscript>')[1] || '';
+    const out = [];
+    if (/ice house/.test(prose)) out.push({ name: 'the ice house', otherNames: [], description: 'Cold and dark, where the lantern was found.' });
+    if (/convoy/.test(prose)) out.push({ name: 'The last cart', otherNames: ['the cart'], description: 'The rocking cart at the back of the convoy.' });
+    return JSON.stringify({ locations: out });
+  };
+  await section('locations');
+  assert.match(await js(`document.querySelector('#ai-pane .ai-detect').textContent`), /Detect locations/);
+  await js(`document.querySelector('#ai-pane .ai-detect').click()`);
+  await until(`!aiScanning.locations && !!(aiData.locations && aiData.locations.scannedAt)`, 15000);
+  await tick(200);
+  const items = await js(`aiData.locations.items.map((l) => [l.name, l.chapters.length])`);
+  assert.deepEqual(items.sort(), [['The last cart', 1], ['the ice house', 1]]);
+  assert.match(await js(`document.querySelector('#ai-pane .ai-detail [data-f="description"]').value`), /convoy|lantern/);
+  assert.match(await js(`document.querySelector('#ai-pane .ai-meta').textContent`), /^In Chapter 1/);
+  assert.deepEqual(await js(`aiData.characters.items.map((c) => c.name)`), ['Ines'], 'Characters are untouched');
+  await shot('ai-locations');
+  answer = prev;
+});
+
 test('turning the feature off takes the tab away', async () => {
   await js(`setFeature('ai', false)`);
   await tick(300);

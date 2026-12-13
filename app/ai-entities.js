@@ -24,6 +24,18 @@ Find every character who appears or is mentioned in these paragraphs: a person o
 Answer with ONLY a JSON object:
 {"characters":[{"name":"the name the text uses most","otherNames":["nicknames, surnames, titles the text also uses"],"personality":"two to four sentences on this character's personality as the text shows it","contradicts":false}]}
 For a known character, include them only if they appear in these paragraphs, use their known name, and write the whole updated personality: what is known plus what these paragraphs add. Set "contradicts" to true only if these paragraphs clearly contradict the known personality. Use names exactly as written in the text.`
+  },
+  locations: {
+    one: tk('location'),
+    detect: tk('Detect locations'),
+    empty: tk('No locations yet. Detect locations reads the book and lists every place in it.'),
+    describe: 'description',
+    describeLabel: tk('Description'),
+    task: `You help an author keep track of the places in their manuscript. <manuscript> holds paragraphs of the book, each with its id in brackets. <known> lists the locations found so far (it may be empty).
+Find every location where something happens or that is mentioned in these paragraphs: a named place, or a place clear enough to return to (for example "the ice house").
+Answer with ONLY a JSON object:
+{"locations":[{"name":"the name the text uses most","otherNames":["other names the text uses for it"],"description":"two to four sentences describing the place as the text shows it: what it looks like, its atmosphere, what happens there","contradicts":false}]}
+For a known location, include it only if it appears in these paragraphs, use its known name, and write the whole updated description: what is known plus what these paragraphs add. Set "contradicts" to true only if these paragraphs clearly contradict the known description. Use names exactly as written in the text.`
   }
 };
 
@@ -50,6 +62,9 @@ function aiFingerprint(text) {
 
 const aiNorm = (s) => String(s || '').toLocaleLowerCase().replace(/[’']/g, '\'').replace(/\s+/g, ' ').trim();
 const aiNamesOf = (item) => [item.name, ...(item.otherNames || [])].map(aiNorm).filter(Boolean);
+// what to look for in the text: each name, and without a leading article
+// ("the ice house" stands in the text as "an ice house" too)
+const aiSearchNames = (item) => [...new Set(aiNamesOf(item).flatMap((n) => [n, n.replace(/^(the|a|an)\s+/i, '')]).filter((n) => n.length > 1))];
 
 // Where a name stands in the text, as a whole word
 function aiNameRegex(name) {
@@ -59,7 +74,7 @@ function aiNameRegex(name) {
 
 // the chapters an entry's names appear in, in the book's order
 function aiChaptersOf(item, paras) {
-  const res = aiNamesOf(item).map(aiNameRegex);
+  const res = aiSearchNames(item).map(aiNameRegex);
   const out = [];
   for (const p of paras) if (!out.includes(p.chId) && res.some((re) => re.test(p.text))) out.push(p.chId);
   return out;

@@ -13,7 +13,8 @@
 
 const AI_SCAN_TICK = 30 * 1000;   // how often the timer looks
 const AI_QUIET_MS = 5 * 1000;     // this long without a keystroke first
-const AI_CREATIVE_MAX = 8;        // items a scan leaves in each list
+const AI_CREATIVE_MAX = 8;        // items one scan adds to each list, at most
+const AI_CREATIVE_KNOWN = 60;     // of each list, the newest the model is told of
 const AI_DISMISSED_MAX = 300;
 
 let aiLastInput = 0;              // the last keystroke on the page
@@ -34,7 +35,7 @@ Answer with ONLY a JSON object with these four keys:
 For a known character or location, include it only if it appears in these paragraphs, use its known name, and write the whole updated personality or description: what is known plus what these paragraphs add. Set "contradicts" to true only if these paragraphs clearly contradict what is known. Use names exactly as written in the text.
 ${AI_CREATIVE_ASKS}`;
 
-const AI_CREATIVE_TASK = `You help an author keep their book moving. <manuscript> holds paragraphs of the chapter they are working on; <notes> and <outline> are their own plans; <known> lists suggestions they already have or don't want.
+const AI_CREATIVE_TASK = `You help an author keep their book moving. <manuscript> holds paragraphs of the book, in order (the pages they wrote last, or the whole book, sampled when it is long); <notes> and <outline> are their own plans; <known> lists suggestions they already have or don't want.
 Answer with ONLY a JSON object: {"ideas":["…"],"considerations":["…"]}
 ${AI_CREATIVE_ASKS}`;
 
@@ -77,15 +78,23 @@ setInterval(aiScanTick, AI_SCAN_TICK);
 
 // ---- the combined scan ----
 
-function aiFreshParagraphs(kind, paras) {
+// the paragraphs a scan mark doesn't hold
+function aiFreshIn(mark, paras) {
   const marked = {};
-  for (const [chId, fps] of Object.entries(aiEntities(kind).scanMark)) marked[chId] = new Set(fps);
+  for (const [chId, fps] of Object.entries(mark || {})) marked[chId] = new Set(fps);
   return paras.filter((p) => !(marked[p.chId] && marked[p.chId].has(aiFingerprint(p.text))));
+}
+const aiFreshParagraphs = (kind, paras) => aiFreshIn(aiEntities(kind).scanMark, paras);
+
+function aiMarkOf(paras) {
+  const mark = {};
+  for (const p of paras) (mark[p.chId] = mark[p.chId] || []).push(aiFingerprint(p.text));
+  return mark;
 }
 
 function aiCreativeKnown() {
   const c = aiCreative();
-  const have = [...c.ideas, ...c.considerations].map((it) => '- ' + it.text);
+  const have = [...c.ideas.slice(0, AI_CREATIVE_KNOWN), ...c.considerations.slice(0, AI_CREATIVE_KNOWN)].map((it) => '- ' + it.text);
   // what was dismissed is kept only as fingerprints, plus its words for a while
   const nope = (c.dismissedText || []).slice(-30).map((s) => '- ' + s);
   return [have.length ? 'Already listed:\n' + have.join('\n') : '', nope.length ? 'Not wanted:\n' + nope.join('\n') : ''].filter(Boolean).join('\n\n');
@@ -139,14 +148,16 @@ async function aiBackgroundScan({ priority = 0 } = {}) {
       await aiMergeFindings(kind, found[kind].filter((f) => f && f.name), priority);
       if (!book || book.id !== bookId) return;
       if (!failed) {
-        const mark = {};
-        for (const p of paras) (mark[p.chId] = mark[p.chId] || []).push(aiFingerprint(p.text));
-        aiEntities(kind).scanMark = mark;
+        aiEntities(kind).scanMark = aiMarkOf(paras);
         aiEntities(kind).scannedAt = new Date().toISOString();
       }
       aiMarkGone(kind, paras);
     }
     aiApplyCreative(found);
+    if (!failed) {
+      aiCreative().scanMark = aiMarkOf(paras);
+      aiCreative().scannedAt = new Date().toISOString();
+    }
     aiSave();
     aiSay(failed ? t('{n} parts couldn’t be read. They’ll be read again on the next scan.', { n: failed }) : '', !!failed);
   } catch (err) {
@@ -158,8 +169,9 @@ async function aiBackgroundScan({ priority = 0 } = {}) {
   }
 }
 
-// A scan's ideas and things to consider replace the unpinned ones; what
-// the writer dismissed never comes back. An empty answer changes nothing.
+// A scan's ideas and things to consider join the lists, newest first.
+// Nothing already there is cleared: only the writer dismisses, and what they
+// dismissed never comes back.
 function aiApplyCreative(found) {
   const c = aiCreative();
   const dismissed = new Set(c.dismissed);
@@ -168,17 +180,15 @@ function aiApplyCreative(found) {
   for (const list of ['ideas', 'considerations']) {
     const texts = (found[list] || []).map((x) => String(typeof x === 'object' && x ? x.text || x.idea || '' : x).trim()).filter(Boolean);
     if (!texts.length) continue;
-    const keep = c[list].filter((it) => it.pinned);
-    const seen = new Set(keep.map((it) => it.fp));
-    let added = 0;
+    const seen = new Set(c[list].map((it) => it.fp));
+    const fresh = [];
     for (const text of texts) {
       const fp = aiFingerprint(aiNorm(text));
-      if (dismissed.has(fp) || seen.has(fp) || added >= AI_CREATIVE_MAX) continue;
+      if (dismissed.has(fp) || seen.has(fp) || fresh.length >= AI_CREATIVE_MAX) continue;
       seen.add(fp);
-      keep.push({ id: aiNewId(list), text, fp, pinned: false, at: now });
-      added++;
+      fresh.push({ id: aiNewId(list), text, fp, pinned: false, at: now });
     }
-    c[list] = keep;
+    c[list] = [...fresh, ...c[list]];
     changed = true;
   }
   if (changed) c.updatedAt = now;
@@ -186,22 +196,48 @@ function aiApplyCreative(found) {
 
 // ---- Creative, right away ----
 
-// The chapter the writer is in (or last wrote in), with Core, Notes and
-// the Outline as the whole book's view
-async function aiReadCreative({ priority = 5 } = {}) {
-  if (aiCreativeRunning || aiBgRunning || !aiData || !book) return;
+// What "Get things moving" reads, Core, Notes and the Outline always beside
+// it. 'changed': the pages written since Creative last read, with the rest of
+// their chapters (nothing new: the chapter the writer is in). 'whole': the
+// whole book. What can't fit the max context is the changed pages alone, or
+// a sample: the opening, then paragraphs taken evenly from the rest.
+function aiCreativeParagraphs(scope, paras, room) {
+  const size = (list) => list.reduce((n, p) => n + NeoAI.estimateTokens('[' + p.id + '] ' + p.text) + 1, 0);
+  if (scope === 'whole') return aiSampleParagraphs(paras, room);
+  const fresh = aiFreshIn(aiCreative().scanMark, paras);
+  let chapters = new Set(fresh.map((p) => p.chId));
+  if (!fresh.length && paras.length) {
+    const here = paras.some((p) => p.chId === currentChapterId) ? currentChapterId : paras[paras.length - 1].chId;
+    chapters = new Set([here]);
+  }
+  const around = paras.filter((p) => chapters.has(p.chId));
+  if (size(around) <= room) return around;
+  return aiSampleParagraphs(fresh.length ? fresh : around, room);
+}
+
+async function aiReadCreative({ priority = 5, scope = 'changed' } = {}) {
+  if (aiBusy() || !aiData || !book) return;
   const bookId = book.id;
   aiCreativeRunning = true;
   renderAiTab();
   aiSay(t('Reading for ideas…'));
   try {
     const paras = aiBookParagraphs();
-    const fresh = aiFreshParagraphs('characters', paras);
-    const ch = (isStory(currentChapterId) && paras.some((p) => p.chId === currentChapterId) && currentChapterId) ||
-      (fresh.length ? fresh[fresh.length - 1].chId : (paras.length ? paras[paras.length - 1].chId : null));
-    const text = await aiAsk({ task: AI_CREATIVE_TASK, paragraphs: paras.filter((p) => p.chId === ch), known: aiCreativeKnown(), priority, maxTokens: 4096 });
+    const notes = await aiNotesText();
+    if (!book || book.id !== bookId || aiDataBook !== bookId) return;
+    const known = aiCreativeKnown();
+    const maxContext = aiMaxContext();
+    const maxTokens = Math.min(4096, Math.floor(maxContext / 4));
+    const bare = NeoAI.buildPrompt({
+      task: AI_CREATIVE_TASK, core: aiData.core, instructions: aiData.instructions, outline: aiOutlineText(), notes, known,
+      paragraphs: [], maxContext, reserve: maxTokens
+    });
+    const room = Math.max(0, maxContext - maxTokens - bare.tokens - 100);
+    const text = await aiAsk({ task: AI_CREATIVE_TASK, paragraphs: aiCreativeParagraphs(scope, paras, room), known, notes, priority, maxTokens });
     if (!book || book.id !== bookId || aiDataBook !== bookId) return;
     aiApplyCreative(NeoAI.parseJSON(text));
+    aiCreative().scanMark = aiMarkOf(paras);
+    aiCreative().scannedAt = new Date().toISOString();
     aiSave();
     aiSay('');
   } catch (err) {
@@ -216,7 +252,8 @@ async function aiReadCreative({ priority = 5 } = {}) {
 
 function renderAiCreative(body) {
   const c = aiCreative();
-  const busy = aiCreativeRunning || aiBgRunning;
+  const busy = aiBusy();
+  const off = busy || !aiConn || !aiConn.url ? ' disabled' : '';
   const wrap = document.createElement('div');
   wrap.className = 'ai-creative';
   const list = (key, title) => {
@@ -235,12 +272,21 @@ function renderAiCreative(body) {
   };
   const any = c.ideas.length || c.considerations.length;
   wrap.innerHTML = `
-    <div class="ai-entity-top"><button type="button" class="btn-quiet ai-detect"${busy || !aiConn || !aiConn.url ? ' disabled' : ''}>${busy ? t('Reading…') : t('Get things moving')}</button>
+    <div class="ai-entity-top"><span class="ai-split-btn"><button type="button" class="btn-quiet ai-detect"${off}>${busy ? t('Reading…') : t('Get things moving')}</button><button type="button" class="btn-quiet ai-detect ai-detect-more" aria-haspopup="menu" aria-label="${escHtml(t('Choose what to read'))}" title="${escHtml(t('Choose what to read'))}"${off}>▾</button></span>
       ${c.updatedAt ? `<span class="ai-when">${t('Last read {when}', { when: new Date(c.updatedAt).toLocaleString(NeoI18n.getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) })}</span>` : ''}</div>
     ${any ? list('ideas', tk('Ideas')) + list('considerations', tk('Things to consider'))
-      : `<p class="ai-empty">${t('Nothing yet. Get things moving reads the chapter you’re in, with your notes and outline, and suggests ideas and things to consider. New pages are read every so often by themselves.')}</p>`}`;
+      : `<p class="ai-empty">${t('Nothing yet. Get things moving reads what you’ve written since the last time, with your notes and outline, and suggests ideas and things to consider. New pages are read every so often by themselves.')}</p>`}`;
   body.appendChild(wrap);
   wrap.querySelector('.ai-detect').onclick = () => aiReadCreative();
+  wrap.querySelector('.ai-detect-more').onclick = async (e) => {
+    const bookId = book.id;
+    const r = e.currentTarget.getBoundingClientRect();
+    const scope = await popMenu(r.left, r.bottom + 4, [
+      { label: t('What changed since the last read'), value: 'changed' },
+      { label: t('The whole book'), value: 'whole' }
+    ], { title: t('Read') });
+    if (scope && book && book.id === bookId) aiReadCreative({ scope });
+  };
   wrap.querySelectorAll('.ai-card [data-act]').forEach((b) => {
     b.onclick = () => {
       const key = b.closest('[data-list]').dataset.list;

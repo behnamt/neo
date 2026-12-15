@@ -203,11 +203,12 @@ describe('ai.json on two devices', () => {
     assert.ok(c.deleted.x);
   });
 
-  test('Creative: pins from both stay, the newer scan’s list stands, dismissed ideas stay gone', () => {
-    const local = { creative: { updatedAt: T1, dismissed: ['fpD'], ideas: [{ id: 'p', text: 'pinned here', fp: 'fpP', pinned: true }, { id: 'o', text: 'old', fp: 'fpO' }], considerations: [] } };
-    const disk = { creative: { updatedAt: T2, dismissed: [], ideas: [{ id: 'n', text: 'new', fp: 'fpN' }, { id: 'd', text: 'dismissed here', fp: 'fpD' }], considerations: [{ id: 'k', text: 'k', fp: 'fpK' }] } };
+  test('Creative: both devices’ items stay, dismissed ideas stay gone, the newer scan mark stands', () => {
+    const local = { creative: { updatedAt: T1, scannedAt: T1, scanMark: { c: ['1'] }, dismissed: ['fpD'], ideas: [{ id: 'p', text: 'pinned here', fp: 'fpP', pinned: true }, { id: 'o', text: 'old', fp: 'fpO' }], considerations: [] } };
+    const disk = { creative: { updatedAt: T2, scannedAt: T2, scanMark: { c: ['2'] }, dismissed: [], ideas: [{ id: 'n', text: 'new', fp: 'fpN' }, { id: 'd', text: 'dismissed here', fp: 'fpD' }], considerations: [{ id: 'k', text: 'k', fp: 'fpK' }] } };
     const c = NeoAI.mergeSidecar(local, disk).creative;
-    assert.deepEqual(c.ideas.map((i) => i.id).sort(), ['n', 'p']);
+    assert.deepEqual(c.ideas.map((i) => i.id).sort(), ['n', 'o', 'p']);
+    assert.deepEqual(c.scanMark, { c: ['2'] });
     assert.deepEqual(c.considerations.map((i) => i.id), ['k']);
     assert.deepEqual(c.dismissed, ['fpD']);
     assert.equal(c.updatedAt, T2);

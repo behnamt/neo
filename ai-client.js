@@ -391,15 +391,15 @@
     };
   }
 
-  // Pinned items from both sides stay; of the rest, the newer scan's list
-  // stands (a scan replaces only what isn't pinned)
+  // Every item from both sides stays (a scan only adds) but what either
+  // side dismissed; the newer copy of one stands
   function mergeCreative(l, d) {
     l = l || {};
     d = d || {};
     const dismissed = [...new Set([...(d.dismissed || []), ...(l.dismissed || [])])];
     const gone = new Set(dismissed);
-    const newer = later(d.updatedAt, l.updatedAt) ? d : l;
     const out = { ...d, ...l, dismissed, updatedAt: maxTime(l.updatedAt, d.updatedAt) };
+    if (later(d.scannedAt, l.scannedAt)) { out.scanMark = d.scanMark; out.scannedAt = d.scannedAt; }
     for (const list of ['ideas', 'considerations']) {
       const byId = new Map();
       for (const it of l[list] || []) byId.set(it.id, it);
@@ -407,8 +407,7 @@
         const mine = byId.get(it.id);
         if (!mine || later(stampOf(it), stampOf(mine))) byId.set(it.id, it);
       }
-      const current = new Set((newer[list] || []).map((it) => it.id));
-      out[list] = [...byId.values()].filter((it) => (it.pinned || current.has(it.id)) && !gone.has(it.fp));
+      out[list] = [...byId.values()].filter((it) => !gone.has(it.fp));
     }
     return out;
   }

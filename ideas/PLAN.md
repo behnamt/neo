@@ -117,7 +117,7 @@ To avoid nine tabs, there is **one new manuscript tab, "AI"**, after Darlings. I
 | Core | 003 + 005 | Form: POV (first/second/third, or **Mixed** with a list of POV characters), tense, genre (free text with suggestions), style of writing, model dropdown, and a **Your instructions** box. POV, tense, genre and style are filled in one background call on first open; after that only Refresh changes style, and it asks before replacing edited text. |
 | Characters | 004 | Detect button, list on the left with the detail on the right. An entry shows name, other names, personality, first appearance (chapter). |
 | Locations | 006 | Same component as Characters. An entry shows name, description, chapters it appears in. |
-| Creative | 007 | "Get things moving". Ideas read the changed paragraphs plus their chapter; Things to consider use Core, Notes and Outline as the whole-book view. Items can be pinned or dismissed: a new scan replaces only unpinned ones, and dismissed ones don't come back. |
+| Creative | 007 | "Get things moving". Ideas read the changed paragraphs plus their chapter; Things to consider use Core, Notes and Outline as the whole-book view. A caret beside the button chooses what changed or the whole book (2026-12-15). New items join the lists and never clear them; dismissed ones don't come back. |
 
 Implementation: a new `app/ai-tab.js` adds one tab element to `#tabs`, **last, after Darlings**, so it joins the ⌥⌘←/→ order (`TAB_ORDER`), and extends `switchTab`. Sections are a small row of names at the top of the tab, styled like the bottom tab bar (decision). Characters and Locations share one **entity section** component. Strings go through `t()`.
 
@@ -177,7 +177,7 @@ Round 2:
 - Long books: Core reads the opening chapters plus even samples; Characters and Locations read everything in batches.
 - Style of writing fills on first open in the same call; Refresh asks before replacing edits.
 - Genre is free text with suggestions; POV has a "Mixed" choice listing POV characters.
-- Creative: Ideas read the changed paragraphs plus their chapter; Things to consider use Core, Notes and Outline. Pin and dismiss; scans replace only unpinned items; dismissed ones don't return.
+- Creative: Ideas read the changed paragraphs plus their chapter; Things to consider use Core, Notes and Outline. Pin and dismiss; scans add and never clear (changed 2026-12-15); dismissed ones don't return.
 - Character: name, other names, personality, first appearance. Location: name, description, chapters.
 
 Round 3:

@@ -50,7 +50,7 @@ These apply to every AI feature.
 - **First Core fill on a long book** sends the opening chapters plus even samples up to the cap. Characters and Locations read everything, in batches.
 - **Style of writing** fills in on first open in the same call as POV, tense and genre. Later only Refresh changes it, and it asks before replacing hand edits.
 - **Genre** is free text with suggestions. **POV** has a "Mixed" choice listing the POV characters.
-- **Creative reads** the changed paragraphs plus their chapter; Things to consider also uses Core, Notes and Outline. Items can be pinned or dismissed; a scan replaces only unpinned items, and dismissed ones don't return.
+- **Creative reads** the changed paragraphs plus their chapter; Things to consider also uses Core, Notes and Outline. Items can be pinned or dismissed, and dismissed ones don't return. (A scan used to replace unpinned items; changed 2026-12-15, below.)
 - **Character entry:** name, other names, personality, first appearance. **Location entry:** name, description, chapters it appears in.
 
 ## Decisions (grilling round 3, 2026-12-13)
@@ -59,5 +59,10 @@ These apply to every AI feature.
 - **Duplicates:** after the parallel batches, one short merge call (names and other names only, no prose) groups the same character. Entries that share a name, or describe the same character with different personalities, get a **conflict mark (‼️)** for the author to resolve. The author can also merge entries by hand.
 - **A character or location that leaves the text** stays, marked "no longer in the text"; only the author deletes it.
 - **Progress and failures** show only as a status line inside the AI tab, never on the writing page or as a popup. A failed scan retries at the next timer.
+
+## Decisions (after trying it, 2026-12-15)
+
+- **Get things moving has a caret** to choose what it reads: **what changed since the last read** (the button's own choice) or **the whole book**, sampled when it doesn't fit the max context. Changed pages go with the rest of their chapter; if nothing changed, it reads the chapter the author is in.
+- **A scan never clears Ideas or Things to consider.** New items join the top of the lists, from the button and the background scan alike. Only the author removes one (Dismiss). A pin keeps an item above the rest.
 
 - [ADR 0001: AI data syncs with the book](adr/0001-ai-data-syncs-with-the-book.md)

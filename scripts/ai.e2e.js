@@ -487,7 +487,7 @@ test('Creative: Get things moving, pin and dismiss', async () => {
   await tick(100);
   const req = llm.requests.filter(isCreative).pop();
   assert.match(req.body.messages[1].content, /<core>/);
-  assert.deepEqual(await js(`aiData.creative.ideas.map((i) => i.text)`), ['Idea A1', 'Idea B1', 'Keep me']);
+  assert.deepEqual(await js(`aiData.creative.ideas.map((i) => i.text)`), ['Idea A1', 'Idea B1', 'Keep me', 'Let the mill’s noise hide a conversation.'], 'new ones join what was there');
   const card = (text) => `[...document.querySelectorAll('#ai-pane .ai-card')].find((c) => c.querySelector('p').textContent === ${JSON.stringify(text)})`;
   await js(`${card('Keep me')}.querySelector('[data-act="pin"]').click()`);
   await tick(100);
@@ -498,8 +498,45 @@ test('Creative: Get things moving, pin and dismiss', async () => {
   await js(`document.querySelector('#ai-pane .ai-detect').click()`);
   await until(`!aiCreativeRunning`, 15000);
   const ideas = await js(`aiData.creative.ideas.map((i) => i.text + (i.pinned ? '*' : ''))`);
-  assert.deepEqual(ideas, ['Keep me*', 'Idea A1'], 'the pinned one stays, the dismissed one stays away');
+  assert.deepEqual(ideas, ['Idea A1', 'Keep me*', 'Let the mill’s noise hide a conversation.'], 'nothing cleared, nothing twice, the dismissed one stays away');
   assert.match(llm.requests.filter(isCreative).pop().body.messages[1].content, /Not wanted:\n- Idea B1/);
+  answer = prev;
+});
+
+test('the caret beside Get things moving: what changed, or the whole book; new ideas join the old', async () => {
+  const prev = answer;
+  answer = scanAnswer(prev);
+  const proseOf = () => llm.requests.filter(isCreative).pop().body.messages[1].content.split('<manuscript>')[1];
+  const choose = async (label) => {
+    await js(`document.querySelector('#ai-pane .ai-detect-more').click()`);
+    await until(`!!document.querySelector('.pop-menu')`);
+    await tick(200);
+    if (label === 'The whole book') await shot('ai-creative-menu');
+    await js(`[...document.querySelectorAll('.pop-menu button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+    await until(`aiCreativeRunning`).catch(() => {});
+    await until(`!aiCreativeRunning`, 15000);
+    await tick(100);
+  };
+  ideaRound = 10;
+  const had = await js(`aiData.creative.ideas.map((i) => i.text)`);
+  await addParagraph(0, 'A lamp went out across the valley.');
+  await choose('What changed since the last read');
+  assert.match(proseOf(), /A lamp went out/);
+  assert.doesNotMatch(proseOf(), /\[c2p/, 'only the chapter written in');
+  await choose('The whole book');
+  assert.match(proseOf(), /\[c1p1\]/);
+  assert.match(proseOf(), /\[c2p1\]/);
+  const now = await js(`aiData.creative.ideas.map((i) => i.text)`);
+  for (const text of [...had, 'Idea A11', 'Idea A12']) assert.ok(now.includes(text), text + ' is still there');
+  // a book longer than the cap: a sample from start to end, within the cap
+  await js(`window.neo.ai.setSettings({ maxContext: 1800 }).then(() => aiLoadConnection()).then(() => renderAiTab())`);
+  await choose('The whole book');
+  const ids = [...proseOf().matchAll(/\[(c\d+p\d+)\]/g)].map((m) => m[1]);
+  const total = await js(`aiBookParagraphs().length`);
+  assert.ok(ids.length > 0 && ids.length < total, ids.length + ' of ' + total);
+  assert.equal(ids[0], 'c1p1');
+  assert.ok(ids.some((id) => id.startsWith('c2')), 'the sample reaches the second chapter');
+  await js(`window.neo.ai.setSettings({ maxContext: 0 }).then(() => aiLoadConnection())`);
   answer = prev;
 });
 
@@ -511,7 +548,7 @@ test('another device’s ai.json is merged in, not written over', async () => {
   disk.instructions = 'Written on the phone.';
   disk.at = { ...(disk.at || {}), instructions: later };
   fs.writeFileSync(path.join(bookDir(), 'ai.json'), JSON.stringify(disk));
-  await js(`aiCreative().ideas[0].pinned = false; aiCreative().ideas[0].at = new Date().toISOString(); aiSave()`);
+  await js(`(() => { const it = aiCreative().ideas.find((i) => i.text === 'Keep me'); it.pinned = false; it.at = new Date().toISOString(); aiSave(); })()`);
   await js(`aiSyncFromDisk()`);
   await tick(1200);
   assert.ok(await js(`aiData.characters.items.some((c) => c.name === 'Pell')`));

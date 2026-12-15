@@ -2542,3 +2542,7 @@ body:not(.night):not(.light) #ai-pane { --accent: #8a6a2e; }
 }
 /* no hover on a touch screen: the quiet links stay in view */
 @media (hover: none) { #ai-pane .ai-link { opacity: 1; } }
+/* Get things moving, and the caret that chooses what it reads */
+#ai-pane .ai-split-btn { display: inline-flex; flex: none; }
+#ai-pane .ai-split-btn .ai-detect:first-child { border-radius: 6px 0 0 6px; }
+#ai-pane .ai-split-btn .ai-detect-more { border-left: 0; border-radius: 0 6px 6px 0; padding: 6px 10px; }

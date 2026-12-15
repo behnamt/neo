@@ -98,6 +98,7 @@ async function openBook(bookId) {
     setTimeout(() => toast(t('Enter twice = section break · three times = new chapter · {key} shows everything else', { key: KHELP }), 7000), 800);
   }
   spReportState();
+  aiBookOpened(); // AI TAB: the book's sidecar, and Core read once in the background
 }
 
 // the pages that show a faint word until they have their own

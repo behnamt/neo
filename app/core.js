@@ -305,7 +305,10 @@ const FEATURES = [
   { key: 'focus', label: tk('Focus mode'), desc: tk('Dim everything but the sentence or paragraph you’re writing.'), pocket: false },
   { key: 'readAloud', label: tk('Read aloud and Look Up'), desc: tk('Hear your words in your computer’s voice; look up a selected word.'), pocket: false },
   { key: 'vim', label: tk('Vim keys'), desc: tk('Move around the page with h j k l and friends, the vim way.'), pocket: true },
-  { key: 'exports', label: tk('More exports'), desc: tk('Manuscript Format, plain text, Markdown and web page, and Import Chapters.'), pocket: true, pocketDesc: tk('Plain text, Markdown and web page, beside Word and EPUB.') }
+  { key: 'exports', label: tk('More exports'), desc: tk('Manuscript Format, plain text, Markdown and web page, and Import Chapters.'), pocket: true, pocketDesc: tk('Plain text, Markdown and web page, beside Word and EPUB.') },
+  // the AI tab and its connection settings (app/ai-*.js, ai-client.js); Pocket
+  // gets it once its bridge can reach the model
+  { key: 'ai', label: tk('AI tools'), desc: tk('An AI tab beside Darlings, using your own language model on this computer or your network.'), pocket: true, pocketDesc: tk('An AI tab beside Darlings, using your own language model on your network. The connection is set on each device.') }
 ];
 const featureOn = (key) => {
   if (!library || !library.features || !library.features[key]) return false;

@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
+const { startFakeLlm } = require('./fake-llm.js');
 require('./pocket-www.js'); // the shared editor, copied into pocket/www as the robot build does
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `neo-pocket-test-${process.pid}-`));
@@ -46,10 +47,28 @@ const Filesystem = {
   async getUri(o) { return { uri: 'file://' + real(o) }; }
 };
 window.pocketShared = [];
+// CapacitorHttp: the native request, here Node's, with no cross-origin rules
+window.pocketHttp = [];
+const http = require('http');
+const CapacitorHttp = {
+  request(o) {
+    return new Promise((resolve, reject) => {
+      const body = o.data !== undefined ? JSON.stringify(o.data) : null;
+      const req = http.request(new URL(o.url), { method: o.method, headers: o.headers }, (res) => {
+        let d = '';
+        res.on('data', (c) => { d += c; });
+        res.on('end', () => { window.pocketHttp.push(o.method + ' ' + o.url); resolve({ status: res.statusCode, headers: res.headers, data: d }); });
+      });
+      req.on('error', reject);
+      if (body) req.write(body);
+      req.end();
+    });
+  }
+};
 window.Capacitor = {
   getPlatform: () => 'android',
   isNativePlatform: () => true,
-  Plugins: { Filesystem, Share: { share: async (o) => { window.pocketShared.push(o.title); } } },
+  Plugins: { Filesystem, CapacitorHttp, Share: { share: async (o) => { window.pocketShared.push(o.title); } } },
   registerPlugin: (name) => new Proxy({}, { get: () => async () => { throw new Error(name + ' is not in this test'); } })
 };
 `);
@@ -81,6 +100,7 @@ const openSheet = async () => {
 };
 
 async function main() {
+  const llm = await startFakeLlm({ answer: () => 'Hello from the model.' });
   await app.whenReady();
   try {
     const win = new BrowserWindow({ width: 412, height: 860, show: false, webPreferences: { preload, contextIsolation: false, nodeIntegration: false, sandbox: false } });
@@ -117,7 +137,7 @@ async function main() {
       await js(`[...document.querySelectorAll('#pocket-menu-sheet button')].find((b) => b.textContent === 'Options…').click()`);
       await until(`!!document.querySelector('.options-modal')`, 'Options');
       const boxes = await js(`[...document.querySelectorAll('.options-modal [data-opt^="feature:"]')].map((b) => b.dataset.opt.slice(8))`);
-      assert.deepEqual(boxes.sort(), ['cards', 'exports', 'footnotes', 'notesPages', 'penNames', 'poetry', 'vim']);
+      assert.deepEqual(boxes.sort(), ['ai', 'cards', 'exports', 'footnotes', 'notesPages', 'penNames', 'poetry', 'vim']);
       assert.equal(await js(`!!document.querySelector('.options-modal [data-zoom]')`), false);
       assert.equal(await js(`document.getElementById('pocket-menu').hidden`), true);
       assert.match(await js(`document.querySelector('.options-modal').innerText`), /Plain text, Markdown and web page, beside Word and EPUB\./);
@@ -155,6 +175,38 @@ async function main() {
       assert.equal(off.features.poetry, false);
       assert.equal(off.features.covers, true, 'covers is the desktop\'s, untouched by Pocket');
       await js(`document.querySelector('.options-modal .m-ok').click()`);
+    });
+
+    await test('AI tools on Pocket: the connection kept on the phone, requests through native HTTP', async () => {
+      await js(`openOptions()`);
+      await until(`!!document.querySelector('.options-modal [data-opt="feature:ai"]')`, 'Options');
+      await js(`document.querySelector('.options-modal [data-opt="feature:ai"]').click()`);
+      await until(`!!document.querySelector('.options-modal .opt-ai')`, 'the AI settings');
+      const set = (field, value) => js(`(() => { const el = document.querySelector('.options-modal [data-ai="${field}"]'); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      await set('url', llm.url);
+      await tick(200);
+      await set('key', 'sk-pocket-test');
+      await tick(200);
+      await js(`document.querySelector('.options-modal [data-ai-test]').click()`);
+      await until(`/Connected/.test(document.querySelector('.options-modal .opt-ai-status').textContent)`, 'Test connection');
+      assert.ok((await js(`window.pocketHttp`)).some((r) => r === 'GET ' + llm.url + '/v1/models'), 'through CapacitorHttp');
+      assert.equal(llm.requests.at(-1).headers.authorization, 'Bearer sk-pocket-test');
+      const stored = await js(`JSON.parse(localStorage.getItem('neo-ai'))`);
+      assert.equal(stored.url, llm.url);
+      assert.equal(stored.defaultModel, 'big');
+      const libText = fs.readFileSync(path.join(lib, 'library.json'), 'utf8');
+      assert.doesNotMatch(libText, /sk-pocket-test|127\.0\.0\.1/, 'neither the key nor the server in the library');
+      await js(`document.querySelector('.options-modal .m-ok').click()`);
+      await tick(300);
+      assert.equal(await js(`document.querySelector('.tab[data-tab="ai"]').hidden`), false, 'the AI tab');
+      const r = await js(`window.neo.ai.complete({ user: 'hi', tag: book.id })`);
+      assert.equal(r.text, 'Hello from the model.');
+      await js(`switchTab('ai')`);
+      await tick(400);
+      assert.match(await js(`document.querySelector('#ai-pane .ai-sections').innerText`), /CORE|Core/);
+      await js(`switchTab('manuscript')`);
+      await tick(200);
+      assert.deepEqual(errors, []);
     });
 
     await test('with the features on, Pocket\'s Outline shows cards, and a footnote and vim keys work', async () => {
@@ -211,6 +263,7 @@ async function main() {
     failed++;
     console.error(err);
   } finally {
+    await llm.close();
     app.exit(failed ? 1 : 0);
   }
 }

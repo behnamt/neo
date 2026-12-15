@@ -284,6 +284,7 @@ function switchTab(name) {
   if (name === 'manuscript') {
     paper.hidden = false;
     aux.hidden = true;
+    showAiPane(false);
     if (back && back.caret) restoreCaret(back.caret); // brings the scroll along
     else returnTo();
     findHere();
@@ -297,6 +298,7 @@ function switchTab(name) {
   oList.hidden = true;
   // the outline's cards, their List/Cards switch and their hint belong to the Outline alone
   for (const id of ['#outline-board', '#outline-views', '#outline-board-hint']) { const el = $(id); if (el) el.hidden = true; }
+  showAiPane(name === 'ai'); // AI TAB (app/ai-tab.js)
 
   hideSnapshot();
   if (name === 'darlings') {
@@ -306,6 +308,8 @@ function switchTab(name) {
     renderSnapList();
     returnTo();
     findHere();
+  } else if (name === 'ai') {
+    returnTo();
   } else if (name === 'outline') {
     $('#aux-title').textContent = tabName('outline');
     oList.hidden = false;

@@ -22,6 +22,8 @@ async function setupFeatures() {
   for (const f of FEATURES) features[f.key] = more;
   // vim keys were their own tick, on only for writers who chose them
   features.vim = more && !!library.vimKeys;
+  // the AI tools came after Show More Features: a writer turns them on
+  features.ai = false;
   library.features = features;
   if (!more) {
     // what simple NEO showed: Markdown typing off, no marks, the standard
@@ -70,6 +72,7 @@ async function setFeature(key, on) {
   await writeLibrary(library);
   reportFeatures();
   applyLook();
+  if (key === 'ai') aiFeatureChanged();
   if (book && !$('#editor-view').hidden) {
     if (currentTab === 'manuscript') queueSideCards();
     else switchTab(currentTab); // the Outline's view, the Notes pages, the right-hand pane
@@ -82,6 +85,7 @@ async function openOptions() {
   if (optionsOpen) { optionsOpen.querySelector('.opt-panel').focus(); return; }
   const langs = window.neo.uiLanguages ? await window.neo.uiLanguages().catch(() => null) : null;
   const pressHoldShown = window.neo.platform === 'darwin' && !!window.neo.setPressHold;
+  const aiSet = featureOn('ai') && window.neo.ai ? await window.neo.ai.settings().catch(() => null) : null;
   const bd = document.createElement('div');
   bd.className = 'modal-backdrop';
   optionsOpen = bd;
@@ -122,6 +126,7 @@ async function openOptions() {
           ${IS_POCKET ? '' : `<div class="opt-row opt-select"><span class="opt-label">${t('Interface size')}</span>
             <span class="opt-steps"><button type="button" data-zoom="-1" aria-label="${t('Smaller')}">−</button><span class="opt-zoom"></span><button type="button" data-zoom="1" aria-label="${t('Larger')}">+</button><button type="button" class="btn-link" data-zoom="0">${t('Reset')}</button></span></div>`}
         </section>
+        ${aiSet ? aiOptionsHtml(aiSet) : ''}
       </div>
       <div class="opt-foot"><button class="m-ok btn-gold">${t('Done')}</button></div>
     </div>`;
@@ -142,6 +147,7 @@ async function openOptions() {
     await writeLibrary(library);
     reportFeatures();
     applyLook();
+    aiFeatureChanged();
     paintAll();
     if (book && !$('#editor-view').hidden && currentTab !== 'manuscript') switchTab(currentTab);
   };
@@ -149,7 +155,13 @@ async function openOptions() {
     const opt = e.target.dataset && e.target.dataset.opt;
     if (!opt) return;
     const on = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    if (opt.startsWith('feature:')) { await setFeature(opt.slice(8), on); paintAll(); return; }
+    if (opt.startsWith('feature:')) {
+      await setFeature(opt.slice(8), on);
+      paintAll();
+      // the AI section comes and goes with its feature
+      if (opt === 'feature:ai' && window.neo.ai) { close(); openOptions(); }
+      return;
+    }
     if (opt === 'markdown') { if (on) delete library.markdownOff; else library.markdownOff = true; await writeLibrary(library); return; }
     if (opt === 'nbspMarks') { if (!!on !== nbspMarksEnabled) toggleNbspMarks(); return; }
     if (opt === 'pressHold') { window.neo.setPressHold(!!on); pressHoldOn = !!on; return; }
@@ -163,6 +175,7 @@ async function openOptions() {
     if (opt === 'spellLanguage') { await changeSpellLanguage(on); return; }
     if (opt === 'uiLanguage') { close(); window.neo.setUiLanguage(on); }
   });
+  if (aiSet) wireAiOptions(bd);
   bd.addEventListener('click', async (e) => {
     const z = e.target.closest && e.target.closest('[data-zoom]');
     if (!z) return;
@@ -178,4 +191,97 @@ async function openOptions() {
   bd.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   bd.addEventListener('mousedown', (e) => { if (e.target === bd) close(); });
   bd.querySelector('.m-ok').focus();
+}
+
+// ---- AI: the connection to the writer's own model, kept on this device ----
+
+const AI_PROTOCOLS = [['openai', tk('OpenAI-compatible')], ['anthropic', tk('Anthropic-compatible')]];
+
+function aiModelOptions(models, chosen) {
+  const list = (models || []).slice();
+  if (chosen && !list.some((m) => m.id === chosen)) list.unshift({ id: chosen, name: chosen });
+  if (!list.length) return `<option value="">${t('Test the connection to list models')}</option>`;
+  return list.map((m) => `<option value="${escHtml(m.id)}"${m.id === chosen ? ' selected' : ''}>${escHtml(m.name || m.id)}</option>`).join('');
+}
+
+function aiContextNote(s) {
+  const k = (n) => new Intl.NumberFormat(NeoI18n.getLocale()).format(Math.round(n / 1000)) + 'K';
+  const model = (s.models || []).find((m) => m.id === s.defaultModel);
+  if (model && model.context && (!s.maxContext || model.context < s.maxContext)) {
+    return t('{model} holds {n} tokens, so requests stop there.', { model: model.name || model.id, n: k(model.context) });
+  }
+  return t('Each request holds at most {n} tokens: the book’s Core, your instructions, Notes, Outline and the text.', { n: k(s.effectiveMaxContext || 256000) });
+}
+
+function aiOptionsHtml(s) {
+  return `
+        <section class="opt-ai">
+          <h3>${t('AI')}</h3>
+          <p class="opt-note">${IS_POCKET ? t('These belong to this device. The key stays in the app’s own storage, never in your library.') : t('These belong to this computer. The key is kept encrypted here, never in your library.')}</p>
+          <label class="opt-row opt-select"><span class="opt-label">${t('Protocol')}</span>
+            <select data-ai="protocol">${AI_PROTOCOLS.map(([v, l]) => `<option value="${v}"${v === s.protocol ? ' selected' : ''}>${t(l)}</option>`).join('')}</select></label>
+          <label class="opt-row opt-select"><span class="opt-label">${t('Endpoint')}</span>
+            <input type="text" data-ai="url" value="${escHtml(s.url || '')}" placeholder="http://localhost:11434" spellcheck="false" autocomplete="off"></label>
+          <label class="opt-row opt-select"><span class="opt-label">${t('API key')}</span>
+            <input type="password" data-ai="key" value="" placeholder="${s.hasKey ? t('Saved') : t('Optional')}" autocomplete="off"></label>
+          <label class="opt-row opt-select"><span class="opt-label">${t('Max context')}</span>
+            <span class="opt-ai-ctx"><input type="number" data-ai="maxContext" min="1" step="1" value="${Math.round((s.maxContext || 256000) / 1000)}"> ${t('K tokens')}</span></label>
+          <p class="opt-note opt-ai-ctx-note">${escHtml(aiContextNote(s))}</p>
+          <label class="opt-row opt-select"><span class="opt-label">${t('Default model')}</span>
+            <select data-ai="defaultModel">${aiModelOptions(s.models, s.defaultModel)}</select></label>
+          <div class="opt-row opt-select"><button type="button" class="btn-link" data-ai-test>${t('Test connection')}</button><span class="opt-ai-status" role="status"></span></div>
+          <label class="opt-row opt-select"><span class="opt-label">${t('Read new pages every')}</span>
+            <span class="opt-ai-ctx"><input type="number" data-ai="scanMinutes" min="0" step="1" value="${aiScanMinutes()}"> ${t('minutes')}</span></label>
+          <p class="opt-note">${t('Only after you’ve written, never while you type, and only on the device you write on. 0 turns it off. This one follows your library.')}</p>
+        </section>`;
+}
+
+function wireAiOptions(bd) {
+  const status = bd.querySelector('.opt-ai-status');
+  const say = (text, bad) => { status.textContent = text || ''; status.classList.toggle('bad', !!bad); };
+  const refresh = async () => {
+    const s = await window.neo.ai.settings().catch(() => null);
+    if (!s) return;
+    bd.querySelector('[data-ai="defaultModel"]').innerHTML = aiModelOptions(s.models, s.defaultModel);
+    bd.querySelector('.opt-ai-ctx-note').textContent = aiContextNote(s);
+    bd.querySelector('[data-ai="key"]').placeholder = s.hasKey ? t('Saved') : t('Optional');
+  };
+  bd.addEventListener('change', async (e) => {
+    const field = e.target.dataset && e.target.dataset.ai;
+    if (!field) return;
+    const v = e.target.value;
+    if (field === 'key') {
+      await window.neo.ai.setKey(v.trim());
+      e.target.value = '';
+      say(v.trim() ? t('Key saved.') : t('Key removed.'));
+    } else if (field === 'url') {
+      const c = v.trim() ? await window.neo.ai.check(v) : { ok: true };
+      if (!c.ok) { say(t(c.error), true); return; }
+      await window.neo.ai.setSettings({ url: v.trim() });
+      say('');
+    } else if (field === 'scanMinutes') {
+      const m = Math.round(Number(v));
+      if (!(m >= 0)) { e.target.value = aiScanMinutes(); return; }
+      library.aiScanMinutes = m;
+      await writeLibrary();
+      return;
+    } else if (field === 'maxContext') {
+      const k = Math.round(Number(v));
+      if (!(k > 0)) { e.target.value = 256; return; }
+      await window.neo.ai.setSettings({ maxContext: k * 1000 });
+    } else {
+      await window.neo.ai.setSettings({ [field]: v });
+    }
+    await refresh();
+  });
+  bd.querySelector('[data-ai-test]').addEventListener('click', async () => {
+    // a field still being typed in counts
+    const url = bd.querySelector('[data-ai="url"]');
+    if (document.activeElement === url) url.dispatchEvent(new Event('change', { bubbles: true }));
+    say(t('Connecting…'));
+    const r = await window.neo.ai.models().catch((err) => ({ error: String(err && err.message || err) }));
+    if (r.error) { say(t('Couldn’t connect: {error}', { error: r.error }), true); return; }
+    say(r.models.length === 1 ? t('Connected. 1 model.') : t('Connected. {n} models.', { n: r.models.length }));
+    await refresh();
+  });
 }

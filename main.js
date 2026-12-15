@@ -1597,6 +1597,113 @@ ipcMain.handle('cover:paint', (_e, bookId, text, options) => {
 });
 
 // ---------------------------------------------------------------------------
+// AI: the writer's own language model (ai-client.js). The connection
+// belongs to this device, not the library: the endpoint, protocol, default
+// model and max context live in settings.json under `ai`, and the key is the
+// `ai` secret beside the cover-art key. The window asks through
+// window.neo.ai; every request goes out from here, at most AI_PARALLEL at a
+// time, and a book's requests can be called off together (its tag).
+// ---------------------------------------------------------------------------
+
+const AI_PARALLEL = 4;
+let aiQueue = null;
+const aiJobs = new Map(); // tag → Set of AbortControllers
+
+function aiSettings() {
+  const s = readSettings().ai || {};
+  return {
+    protocol: s.protocol === 'anthropic' ? 'anthropic' : 'openai',
+    url: typeof s.url === 'string' ? s.url : '',
+    defaultModel: typeof s.defaultModel === 'string' ? s.defaultModel : '',
+    maxContext: Number(s.maxContext) > 0 ? Number(s.maxContext) : 0,
+    models: Array.isArray(s.models) ? s.models : []
+  };
+}
+
+function aiConnection() {
+  const s = aiSettings();
+  return { ...s, apiKey: readSecret('ai') || '' };
+}
+
+ipcMain.handle('ai:settings', () => {
+  const s = aiSettings();
+  const NeoAI = require('./ai-client.js');
+  const model = s.models.find((m) => m.id === s.defaultModel);
+  return { ...s, hasKey: !!readSecret('ai'), effectiveMaxContext: NeoAI.effectiveMaxContext(s.maxContext, model && model.context) };
+});
+
+ipcMain.handle('ai:settings:set', (_e, patch) => {
+  const all = readSettings();
+  const cur = all.ai || {};
+  const p = patch && typeof patch === 'object' ? patch : {};
+  const next = { ...cur };
+  if (p.protocol !== undefined) next.protocol = p.protocol === 'anthropic' ? 'anthropic' : 'openai';
+  if (p.url !== undefined) next.url = String(p.url || '').trim();
+  if (p.defaultModel !== undefined) next.defaultModel = String(p.defaultModel || '');
+  if (p.maxContext !== undefined) next.maxContext = Number(p.maxContext) > 0 ? Math.round(Number(p.maxContext)) : 0;
+  if (p.protocol !== undefined || p.url !== undefined) next.models = []; // another server: its list is unknown
+  all.ai = next;
+  writeSettings(all);
+  return true;
+});
+
+ipcMain.handle('ai:check', (_e, url) => require('./ai-client.js').checkEndpoint(url));
+
+// Test connection: the server's models, kept so the lists work offline
+ipcMain.handle('ai:models', async () => {
+  const NeoAI = require('./ai-client.js');
+  const c = aiConnection();
+  try {
+    const models = await NeoAI.listModels({ protocol: c.protocol, url: c.url, apiKey: c.apiKey });
+    const all = readSettings();
+    all.ai = { ...(all.ai || {}), models };
+    if (!all.ai.defaultModel && models.length) all.ai.defaultModel = models[0].id;
+    writeSettings(all);
+    return { models, defaultModel: all.ai.defaultModel };
+  } catch (err) {
+    logError('ai', err);
+    return { error: String((err && err.message) || err) };
+  }
+});
+
+// One request. `req`: { model, system, user, maxTokens, temperature,
+// priority, tag }. Answers { text } or { error }, never throws.
+ipcMain.handle('ai:complete', async (_e, req) => {
+  const NeoAI = require('./ai-client.js');
+  if (!aiQueue) aiQueue = NeoAI.createQueue(AI_PARALLEL);
+  const r = req && typeof req === 'object' ? req : {};
+  const c = aiConnection();
+  const ctl = new AbortController();
+  const tag = r.tag ? String(r.tag) : '';
+  if (tag) { if (!aiJobs.has(tag)) aiJobs.set(tag, new Set()); aiJobs.get(tag).add(ctl); }
+  try {
+    const out = await aiQueue.run(() => NeoAI.complete({
+      protocol: c.protocol,
+      url: c.url,
+      apiKey: c.apiKey,
+      model: r.model || c.defaultModel,
+      system: String(r.system || ''),
+      user: String(r.user || ''),
+      maxTokens: r.maxTokens,
+      temperature: r.temperature,
+      signal: ctl.signal
+    }), { priority: Number(r.priority) || 0, signal: ctl.signal });
+    return { text: out.text, usage: out.usage };
+  } catch (err) {
+    if (!(err && err.name === 'AbortError')) logError('ai', err);
+    return { error: String((err && err.message) || err), cancelled: !!(err && err.name === 'AbortError') };
+  } finally {
+    if (tag && aiJobs.has(tag)) { aiJobs.get(tag).delete(ctl); if (!aiJobs.get(tag).size) aiJobs.delete(tag); }
+  }
+});
+
+ipcMain.handle('ai:cancel', (_e, tag) => {
+  const set = aiJobs.get(String(tag || ''));
+  if (set) for (const ctl of set) ctl.abort();
+  return true;
+});
+
+// ---------------------------------------------------------------------------
 // Fullscreen
 // ---------------------------------------------------------------------------
 

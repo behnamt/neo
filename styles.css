@@ -2464,3 +2464,85 @@ html:lang(ko) :is(#aux-paper h2, .pen-slot, .shelf-label, .shelf-bound-mark, .pt
   .side-cards-title, .side-card-head, .notes-part, .ns-label, #notes-up, #notes-outline b) {
   letter-spacing: 0.04em;
 }
+
+/* Options → AI: the connection to the writer's own model (app/options.js) */
+.options-modal .opt-ai input[type="text"], .options-modal .opt-ai input[type="password"], .options-modal .opt-ai input[type="number"] { background: var(--bg); color: inherit; border: 1px solid #3a3a3a; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; width: 60%; }
+.options-modal .opt-ai input[type="number"] { width: 90px; }
+.options-modal .opt-ai input:focus { outline: none; border-color: var(--accent); }
+.options-modal .opt-ai .opt-ai-ctx { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.options-modal .opt-ai .opt-ai-ctx-note { margin: 0 8px 6px; }
+.options-modal .opt-ai .opt-ai-status { font-size: 12.5px; color: var(--muted); text-align: right; }
+.options-modal .opt-ai .opt-ai-status.bad { color: var(--accent); }
+body.light .options-modal .opt-ai input { border-color: #cfc9bd; }
+
+/* AI TAB (app/ai-tab.js): on the same paper as Notes, Outline and Darlings */
+.tab.ai-tab { margin-left: 18px; }
+#ai-pane { --ai-muted: color-mix(in srgb, currentColor 62%, transparent); font-family: var(--body-font); font-size: 15px; line-height: 1.5; }
+#ai-pane .ai-sections { display: flex; justify-content: center; gap: 4px; margin: -18px 0 18px; }
+#ai-pane .ai-section-tab { background: none; border: 0; border-radius: 6px; padding: 5px 16px; font: inherit; font-family: inherit; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--ai-muted); cursor: pointer; }
+#ai-pane .ai-section-tab:hover { color: inherit; }
+#ai-pane .ai-section-tab.active { color: var(--accent); background: color-mix(in srgb, currentColor 6%, transparent); }
+#ai-pane .ai-status { min-height: 1.4em; margin: 0 0 14px; font-size: 13px; color: var(--ai-muted); text-align: center; }
+#ai-pane .ai-status.bad { color: var(--red); }
+#ai-pane .ai-empty, #ai-pane .ai-note { font-size: 13.5px; color: var(--ai-muted); margin: 0 0 18px; }
+#ai-pane .ai-row { display: flex; gap: 24px; }
+#ai-pane .ai-row .ai-field { flex: 1; }
+#ai-pane .ai-field { display: block; margin-bottom: 22px; }
+#ai-pane .ai-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ai-muted); margin-bottom: 6px; }
+#ai-pane input[type="text"], #ai-pane select, #ai-pane textarea {
+  width: 100%; box-sizing: border-box; background: transparent; color: inherit; font: inherit; font-size: 15px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; padding: 7px 10px; outline: none;
+}
+#ai-pane textarea { resize: vertical; line-height: 1.55; }
+#ai-pane select option { color: var(--ink); background: var(--paper); }
+#ai-pane :is(input, select, textarea):focus { border-color: var(--accent); }
+#ai-pane .ai-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--accent); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+#ai-pane .ai-field:hover .ai-link, #ai-pane .ai-link:focus-visible { opacity: 1; }
+#ai-pane .ai-link:disabled { cursor: default; opacity: 0.4; }
+#ai-pane .ai-link.shown { opacity: 1; }
+#ai-pane .ai-entity-top { display: flex; align-items: baseline; gap: 16px; margin-bottom: 22px; }
+#ai-pane .ai-when { font-size: 12.5px; color: var(--ai-muted); }
+#ai-pane .ai-split { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 28px; align-items: start; }
+#ai-pane .ai-list { list-style: none; margin: 0; padding: 0; border-right: 1px solid color-mix(in srgb, currentColor 10%, transparent); max-height: 70vh; overflow-y: auto; }
+#ai-pane .ai-list li { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px 0 0 6px; cursor: pointer; outline: none; }
+#ai-pane .ai-list li:hover, #ai-pane .ai-list li:focus-visible { background: color-mix(in srgb, currentColor 5%, transparent); }
+#ai-pane .ai-list li.picked { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#ai-pane .ai-list li.gone .ai-name { color: var(--ai-muted); font-style: italic; }
+#ai-pane .ai-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ai-pane .ai-conflict { font-size: 12px; }
+#ai-pane .ai-sugg-dot { color: var(--accent); }
+#ai-pane .ai-arrow { color: var(--ai-muted); }
+#ai-pane .ai-meta { font-size: 13px; color: var(--ai-muted); margin: -8px 0 18px; }
+#ai-pane .ai-suggestion { border-left: 3px solid var(--accent); padding: 8px 12px; margin: -8px 0 22px; font-size: 14px; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 6px 6px 0; }
+#ai-pane .ai-suggestion p { margin: 6px 0; }
+#ai-pane .ai-entity-actions { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+#ai-pane .ai-entity-actions select { width: auto; font-size: 13px; padding: 4px 8px; }
+#ai-pane .ai-conflict-note { color: inherit; }
+#ai-pane .ai-detect { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 6px; padding: 6px 14px; font-family: inherit; }
+#ai-pane .ai-detect:disabled { opacity: 0.5; cursor: default; }
+#ai-pane .ai-creative-list { margin-bottom: 26px; }
+#ai-pane .ai-cards { list-style: none; margin: 0; padding: 0; }
+#ai-pane .ai-card { position: relative; padding: 10px 12px; margin: 0 0 8px; border-radius: 6px; outline: none; border-left: 3px solid transparent; }
+#ai-pane .ai-card:hover, #ai-pane .ai-card:focus-within { background: color-mix(in srgb, currentColor 5%, transparent); }
+#ai-pane .ai-card.pinned { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+#ai-pane .ai-card p { margin: 0 0 4px; }
+#ai-pane .ai-card-acts { display: flex; gap: 14px; justify-content: flex-end; }
+#ai-pane .ai-card:hover .ai-link, #ai-pane .ai-card:focus-within .ai-link { opacity: 1; }
+/* the Paper page: the room's gold is too pale for words on white */
+body:not(.night):not(.light) #ai-pane { --accent: #8a6a2e; }
+/* a phone, or a narrow window: the sections scroll sideways, the list sits above its entry */
+#ai-pane .ai-sections { overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
+#ai-pane .ai-section-tab { flex: none; }
+@media (max-width: 640px) {
+  #ai-pane .ai-section-tab { padding: 5px 10px; letter-spacing: 0.5px; }
+  #ai-pane .ai-split { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  #ai-pane .ai-list { border-right: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); max-height: 32vh; padding-bottom: 6px; }
+  #ai-pane .ai-list li { border-radius: 6px; }
+  #ai-pane .ai-entity-actions { flex-wrap: wrap; }
+}
+/* no hover on a touch screen: the quiet links stay in view */
+@media (hover: none) { #ai-pane .ai-link { opacity: 1; } }
+/* Get things moving, and the caret that chooses what it reads */
+#ai-pane .ai-split-btn { display: inline-flex; flex: none; }
+#ai-pane .ai-split-btn .ai-detect:first-child { border-radius: 6px 0 0 6px; }
+#ai-pane .ai-split-btn .ai-detect-more { border-left: 0; border-radius: 0 6px 6px 0; padding: 6px 10px; }

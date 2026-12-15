@@ -211,6 +211,115 @@
   const LETTER = ['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 'CR', 'PA', 'DO', 'PR', 'SV', 'HN', 'NI', 'BZ'];
   const region = (() => { try { return new Intl.Locale(navigator.language).maximize().region || ''; } catch { return ''; } })();
 
+  // ---- AI tools: the writer's own model (ai-client.js, window.NeoAI) ----
+  // The connection is this phone's, as on the desktop: kept in the app's
+  // own storage, never in the library. Requests go out through Capacitor's
+  // native HTTP, which a model server on the writer's network answers
+  // without the web view's cross-origin rules; plain http only to private
+  // addresses (NeoAI.checkEndpoint), which the native projects allow.
+  const AI_SETTINGS = 'neo-ai';
+  const AI_KEY = 'neo-ai-key';
+  const AI_PARALLEL = 4;
+  let aiQueue = null;
+  const aiJobs = new Map(); // tag → Set of AbortControllers
+  const aiRead = () => {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem(AI_SETTINGS) || '{}') || {}; } catch { /* fresh */ }
+    return {
+      protocol: s.protocol === 'anthropic' ? 'anthropic' : 'openai',
+      url: typeof s.url === 'string' ? s.url : '',
+      defaultModel: typeof s.defaultModel === 'string' ? s.defaultModel : '',
+      maxContext: Number(s.maxContext) > 0 ? Number(s.maxContext) : 0,
+      models: Array.isArray(s.models) ? s.models : []
+    };
+  };
+  const aiWrite = (s) => localStorage.setItem(AI_SETTINGS, JSON.stringify(s));
+  const aiKey = () => localStorage.getItem(AI_KEY) || '';
+  const aiHttp = () => (window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) ||
+    (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('CapacitorHttp') : null);
+  // fetch, as ai-client.js uses it, over the native request
+  function aiFetch(url, init) {
+    const Http = aiHttp();
+    if (!Http) return fetch(url, init);
+    const signal = init && init.signal;
+    const aborted = () => { const e = new Error('Cancelled'); e.name = 'AbortError'; return e; };
+    return new Promise((resolve, reject) => {
+      if (signal && signal.aborted) { reject(aborted()); return; }
+      const onAbort = () => reject(aborted());
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      let data;
+      try { data = init.body ? JSON.parse(init.body) : undefined; } catch { data = init.body; }
+      Http.request({ url, method: init.method || 'GET', headers: init.headers || {}, data, responseType: 'text', connectTimeout: 15000, readTimeout: 10 * 60 * 1000 })
+        .then((r) => {
+          const text = typeof r.data === 'string' ? r.data : JSON.stringify(r.data == null ? '' : r.data);
+          resolve({ ok: r.status >= 200 && r.status < 300, status: r.status, text: async () => text });
+        }, (err) => reject(new Error(String(err && err.message || err || 'The model server could not be reached'))))
+        .finally(() => { if (signal) signal.removeEventListener('abort', onAbort); });
+    });
+  }
+  const aiApi = {
+    settings: async () => {
+      const s = aiRead();
+      const model = s.models.find((m) => m.id === s.defaultModel);
+      return { ...s, hasKey: !!aiKey(), effectiveMaxContext: window.NeoAI.effectiveMaxContext(s.maxContext, model && model.context) };
+    },
+    setSettings: async (patch) => {
+      const cur = aiRead();
+      const q = patch && typeof patch === 'object' ? patch : {};
+      const next = { ...cur };
+      if (q.protocol !== undefined) next.protocol = q.protocol === 'anthropic' ? 'anthropic' : 'openai';
+      if (q.url !== undefined) next.url = String(q.url || '').trim();
+      if (q.defaultModel !== undefined) next.defaultModel = String(q.defaultModel || '');
+      if (q.maxContext !== undefined) next.maxContext = Number(q.maxContext) > 0 ? Math.round(Number(q.maxContext)) : 0;
+      if (q.protocol !== undefined || q.url !== undefined) next.models = [];
+      aiWrite(next);
+      return true;
+    },
+    setKey: async (key) => {
+      if (key) localStorage.setItem(AI_KEY, String(key)); else localStorage.removeItem(AI_KEY);
+      return true;
+    },
+    check: async (url) => window.NeoAI.checkEndpoint(url),
+    models: async () => {
+      const s = aiRead();
+      try {
+        const models = await window.NeoAI.listModels({ protocol: s.protocol, url: s.url, apiKey: aiKey(), fetch: aiFetch });
+        const next = { ...aiRead(), models };
+        if (!next.defaultModel && models.length) next.defaultModel = models[0].id;
+        aiWrite(next);
+        return { models, defaultModel: next.defaultModel };
+      } catch (err) {
+        return { error: String((err && err.message) || err) };
+      }
+    },
+    complete: async (req) => {
+      const NeoAI = window.NeoAI;
+      if (!aiQueue) aiQueue = NeoAI.createQueue(AI_PARALLEL);
+      const r = req && typeof req === 'object' ? req : {};
+      const s = aiRead();
+      const ctl = new AbortController();
+      const tag = r.tag ? String(r.tag) : '';
+      if (tag) { if (!aiJobs.has(tag)) aiJobs.set(tag, new Set()); aiJobs.get(tag).add(ctl); }
+      try {
+        const out = await aiQueue.run(() => NeoAI.complete({
+          protocol: s.protocol, url: s.url, apiKey: aiKey(), model: r.model || s.defaultModel,
+          system: String(r.system || ''), user: String(r.user || ''), maxTokens: r.maxTokens, temperature: r.temperature,
+          fetch: aiFetch, signal: ctl.signal
+        }), { priority: Number(r.priority) || 0, signal: ctl.signal });
+        return { text: out.text, usage: out.usage };
+      } catch (err) {
+        return { error: String((err && err.message) || err), cancelled: !!(err && err.name === 'AbortError') };
+      } finally {
+        if (tag && aiJobs.has(tag)) { aiJobs.get(tag).delete(ctl); if (!aiJobs.get(tag).size) aiJobs.delete(tag); }
+      }
+    },
+    cancel: async (tag) => {
+      const set = aiJobs.get(String(tag || ''));
+      if (set) for (const ctl of set) ctl.abort();
+      return true;
+    }
+  };
+
   window.neo = {
     paper: LETTER.includes(region) ? 'Letter' : 'A4',
     /* ---------- library ---------- */
@@ -529,6 +638,7 @@
     },
     setSpellLanguage: async (code) => spellEnsure(code),
     appVersion: async () => 'Pocket 0.1.0',
+    ai: window.NeoAI ? aiApi : undefined,
     logError: async (msg) => {
       try {
         let prior = '';
